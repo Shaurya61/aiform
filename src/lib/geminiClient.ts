@@ -24,8 +24,8 @@ Content: ${f.feedback}
 ---`)
       .join("\n");
 
-    const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
-    
+    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+
     const prompt = `Task: Analyze customer feedback to answer a specific question about the company.
 
 Question: "${question}"
