@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Wordmark } from "@/components/brand";
+import { LogoMark, Wordmark } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth";
 import { site } from "@/lib/site";
@@ -33,9 +33,24 @@ const citations = [
 ];
 
 const steps = [
-  { title: "Build a form", body: "Add rating, text and multiple-choice questions. Reorder them any time." },
-  { title: "Share the link", body: "Anyone can answer from their phone or laptop. No account needed." },
-  { title: "Ask what you want to know", body: "Get a plain answer that cites the responses it came from, so you can check it." },
+  { title: "Create a form", body: "Describe what you want to learn and Sayso drafts it, or start from a template. 15 question types, your colors, your logo." },
+  { title: "Share the link", body: "Customers answer from any device, on one page or one question at a time. No account needed." },
+  { title: "Ask Sayso", body: "Ask anything in plain language. Every answer shows the exact responses behind it." },
+];
+
+const reasons = [
+  {
+    title: "Every answer has receipts",
+    body: "Claims link to the customer quotes they came from, highlighted. Quotes are checked against the real responses, so nothing is made up.",
+  },
+  {
+    title: "Real numbers, not guesses",
+    body: "Counts, averages and NPS are calculated from every response, not estimated from a sample.",
+  },
+  {
+    title: "Themes without the spreadsheet",
+    body: "Insights groups open-ended answers into themes, shows how people feel about each, and suggests what to do next.",
+  },
 ];
 
 function Cite({ n }: { n: number }) {
@@ -50,7 +65,10 @@ function Demo() {
   return (
     <figure className="rounded-lg border bg-card" aria-label="Example: asking a question about feedback">
       <div className="flex items-center gap-3 border-b px-5 py-4">
-        <span className="text-sm text-muted-foreground">Ask</span>
+        <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+          <LogoMark className="size-4 text-foreground" />
+          Ask
+        </span>
         <p className="font-medium">Why are people cancelling after the first month?</p>
       </div>
 
@@ -111,16 +129,16 @@ export default async function LandingPage() {
       <main className="flex-1">
         <section className="grid items-start gap-12 pb-24 pt-14 md:pt-24 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
           <div className="lg:pt-6">
-            <h1 className="text-3xl font-semibold md:text-4xl">Ask your feedback anything.</h1>
-            <p className="mt-6 max-w-[42ch] text-lg text-muted-foreground">
-              Collect responses with a shareable form, then ask questions in plain language. Every answer shows the
-              responses it’s based on.
+            <h1 className="text-3xl font-semibold md:text-4xl">Know what your customers are really saying.</h1>
+            <p className="mt-6 max-w-[44ch] text-lg text-muted-foreground">
+              Sayso is a form builder with an AI analyst built in. Collect feedback, ask questions in plain language, and
+              get answers backed by your customers’ own words.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <Button asChild size="lg">
-                <Link href="/signup">Create your first form</Link>
+                <Link href="/signup">Start free</Link>
               </Button>
-              <span className="text-sm text-muted-foreground">Free during beta</span>
+              <span className="text-sm text-muted-foreground">Free during beta, up to 5 forms</span>
             </div>
           </div>
           <Demo />
@@ -141,8 +159,22 @@ export default async function LandingPage() {
           </ol>
         </section>
 
+        <section className="border-t py-20" aria-labelledby="why">
+          <h2 id="why" className="text-xl font-semibold">
+            Why teams use {site.name}
+          </h2>
+          <div className="mt-10 grid gap-10 md:grid-cols-3 md:gap-8">
+            {reasons.map((r) => (
+              <div key={r.title} className="max-w-[36ch] border-t-2 border-foreground pt-4">
+                <h3 className="font-semibold">{r.title}</h3>
+                <p className="mt-2 text-muted-foreground">{r.body}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
         <section className="flex flex-col items-start gap-6 border-t py-20 md:flex-row md:items-center md:justify-between">
-          <p className="max-w-[30ch] text-2xl font-semibold">Stop rereading spreadsheets of feedback.</p>
+          <p className="max-w-[30ch] text-2xl font-semibold">Stop guessing what your customers think.</p>
           <Button asChild size="lg">
             <Link href="/signup">Start free</Link>
           </Button>

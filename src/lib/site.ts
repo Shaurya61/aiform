@@ -1,6 +1,8 @@
 export const site = {
-  name: "AI Form",
-  description: "Collect feedback, then understand it.",
+  name: "Sayso",
+  tagline: "Know what your customers are really saying.",
+  description:
+    "Sayso is a form builder with an AI analyst built in. Collect feedback, ask questions in plain language, and get answers backed by your customers’ own words.",
   url: process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
 };
 

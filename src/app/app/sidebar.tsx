@@ -9,6 +9,7 @@ import { Wordmark } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import type { SidebarData } from "@/lib/data/forms";
+import { FREE_PLAN } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 
 type User = { name?: string | null; email?: string | null; image?: string | null };
@@ -93,12 +94,37 @@ function SidebarContent({ user, data, onNavigate }: { user: User; data: SidebarD
       </section>
 
       <div className="space-y-3">
-        <p className="px-2 text-xs text-muted-foreground">
-          <span className="font-semibold text-foreground">{data.responsesThisMonth.toLocaleString()}</span>{" "}
-          {data.responsesThisMonth === 1 ? "response" : "responses"} this month
-        </p>
+        <UsageMeter data={data} />
         <AccountCard user={user} />
       </div>
+    </div>
+  );
+}
+
+function UsageMeter({ data }: { data: SidebarData }) {
+  const used = Math.min(data.formCount, FREE_PLAN.maxForms);
+  const full = used >= FREE_PLAN.maxForms;
+  return (
+    <div className="px-2">
+      <div className="flex items-baseline justify-between text-xs">
+        <span className="font-medium">{FREE_PLAN.name}</span>
+        <span className={cn("text-muted-foreground", full && "font-medium text-foreground")}>
+          {used} of {FREE_PLAN.maxForms} forms
+        </span>
+      </div>
+      <div
+        className="mt-1.5 h-1.5 rounded-full bg-muted"
+        role="meter"
+        aria-label="Forms used"
+        aria-valuemin={0}
+        aria-valuemax={FREE_PLAN.maxForms}
+        aria-valuenow={used}
+      >
+        <div className={cn("h-full rounded-full", full ? "bg-highlight ring-1 ring-foreground/20" : "bg-foreground")} style={{ width: `${(used / FREE_PLAN.maxForms) * 100}%` }} />
+      </div>
+      <p className="mt-2 text-xs text-muted-foreground">
+        {full ? "Delete a form to create another." : `${data.responsesThisMonth.toLocaleString()} ${data.responsesThisMonth === 1 ? "response" : "responses"} this month`}
+      </p>
     </div>
   );
 }

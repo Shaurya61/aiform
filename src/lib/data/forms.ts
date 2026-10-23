@@ -1,10 +1,11 @@
 import "server-only";
 import { randomBytes } from "crypto";
-import { and, asc, count, desc, eq, gte, inArray, max } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, max, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import type { Question } from "@/lib/db/schema";
 import { formSettingsSchema, themeSchema, type FormSettings, type Theme } from "@/lib/forms/design";
 import { FIELD_TYPES, settingsSchemas, type Field, type FieldInput } from "@/lib/forms/fields";
+import { FREE_PLAN, PlanLimitError, formLimitMessage } from "@/lib/plans";
 import type { FormInput } from "@/lib/validators";
 
 const { forms, questions, responses } = schema;
@@ -110,8 +111,18 @@ export type PublicFormData = NonNullable<Awaited<ReturnType<typeof getPublishedF
 
 const fieldRow = ({ id: _id, ...f }: FieldInput, formId: string, position: number) => ({ ...f, formId, position });
 
+export async function countForms(ownerId: string) {
+  const [{ n }] = await db.select({ n: count() }).from(forms).where(eq(forms.ownerId, ownerId));
+  return n;
+}
+
 export async function createForm(ownerId: string, input: FormInput) {
   return db.transaction(async (tx) => {
+    // Lock the owner's row so concurrent creates can't both slip under the limit.
+    await tx.execute(sql`SELECT id FROM users WHERE id = ${ownerId} FOR UPDATE`);
+    const [{ n }] = await tx.select({ n: count() }).from(forms).where(eq(forms.ownerId, ownerId));
+    if (n >= FREE_PLAN.maxForms) throw new PlanLimitError(formLimitMessage);
+
     const [form] = await tx
       .insert(forms)
       .values({

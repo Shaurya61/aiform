@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth";
 import { listForms } from "@/lib/data/forms";
+import { FREE_PLAN } from "@/lib/plans";
 import { StatusLabel } from "./status-label";
 
 export const metadata: Metadata = { title: "Forms" };
@@ -15,12 +16,20 @@ export default async function FormsPage() {
   return (
     <div className="mx-auto max-w-4xl">
       <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold">Forms</h1>
-        {forms.length > 0 && (
-          <Button asChild>
-            <Link href="/app/forms/new">New form</Link>
-          </Button>
-        )}
+        <div>
+          <h1 className="text-2xl font-semibold">Forms</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {forms.length} of {FREE_PLAN.maxForms} forms used on the {FREE_PLAN.name.toLowerCase()}
+          </p>
+        </div>
+        {forms.length > 0 &&
+          (forms.length < FREE_PLAN.maxForms ? (
+            <Button asChild>
+              <Link href="/app/forms/new">New form</Link>
+            </Button>
+          ) : (
+            <span className="text-sm text-muted-foreground">Limit reached</span>
+          ))}
       </div>
 
       {forms.length === 0 ? (

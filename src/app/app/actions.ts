@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import { createForm, deleteForm, setPublished, updateForm } from "@/lib/data/forms";
+import { countForms, createForm, deleteForm, setPublished, updateForm } from "@/lib/data/forms";
+import { FREE_PLAN, PlanLimitError, formLimitMessage } from "@/lib/plans";
 import { isUuid } from "@/lib/utils";
 import { formSchema, type FormInput } from "@/lib/validators";
 import { AIError } from "@/lib/ai/gemini";
@@ -28,7 +29,12 @@ export async function saveForm(formId: string | null, raw: unknown, publish = fa
   if (formId) {
     if (!(await updateForm(user.id, formId, parsed.data))) return { error: "This form no longer exists." };
   } else {
-    id = (await createForm(user.id, parsed.data)).id;
+    try {
+      id = (await createForm(user.id, parsed.data)).id;
+    } catch (error) {
+      if (error instanceof PlanLimitError) return { error: error.message };
+      throw error;
+    }
     if (publish) await setPublished(user.id, id, true);
   }
   revalidatePath("/app", "layout");
@@ -51,7 +57,9 @@ export async function removeForm(formId: string) {
 }
 
 export async function generateFormAction(request: string): Promise<{ form: FormInput } | { error: string }> {
-  await requireUser();
+  const user = await requireUser();
+  // Don't spend an AI call on a form that couldn't be saved.
+  if ((await countForms(user.id)) >= FREE_PLAN.maxForms) return { error: formLimitMessage };
   const prompt = request.trim().slice(0, 2000);
   if (prompt.length < 8) return { error: "Describe the form in a few more words." };
   try {
