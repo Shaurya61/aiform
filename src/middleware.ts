@@ -1,11 +1,11 @@
-import { withAuth } from 'next-auth/middleware';
+import { withAuth } from "next-auth/middleware";
 
 export default withAuth({
-  pages: {
-    signIn: '/auth/login',  // Redirect users here if they are not authenticated
-  },
+  pages: { signIn: "/login" },
 });
 
+// Fast redirect for signed-out visitors. Not the security boundary:
+// every data access also checks ownership in src/lib/data.
 export const config = {
-  matcher: ['/create-form', '/form-analysis/:path*'],  // Ensure all paths start with `/`
+  matcher: ["/app/:path*"],
 };

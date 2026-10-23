@@ -56,7 +56,7 @@ export default function LandingPage() {
               <NavLink href="/blog">Blog</NavLink>
               <NavLink href="/support">Support</NavLink>
               <Button asChild className="rounded-full px-5">
-                <Link href="/auth/login">Get Started</Link>
+                <Link href="/login">Get Started</Link>
               </Button>
             </nav>
 
@@ -80,7 +80,7 @@ export default function LandingPage() {
               <NavLink href="/blog">Blog</NavLink>
               <NavLink href="/support">Support</NavLink>
               <Button asChild className="mt-2 rounded-full">
-                <Link href="/auth/login">Get Started</Link>
+                <Link href="/login">Get Started</Link>
               </Button>
             </div>
           </div>
@@ -121,7 +121,7 @@ export default function LandingPage() {
 
               <div className="mt-8 flex flex-col sm:flex-row gap-3">
                 <Button asChild className="rounded-full px-6 py-6">
-                  <Link href="/auth/signup" aria-label="Start free">
+                  <Link href="/signup" aria-label="Start free">
                     Start for free
                     <ArrowRight className="ml-2 h-4 w-4" />
                   </Link>
@@ -304,7 +304,7 @@ export default function LandingPage() {
               </div>
               <div className="flex flex-col sm:flex-row gap-3 justify-end">
                 <Button asChild variant="secondary" className="rounded-full">
-                  <Link href="/auth/signup">Get started free</Link>
+                  <Link href="/signup">Get started free</Link>
                 </Button>
                 <Button asChild className="rounded-full bg-white text-gray-900 hover:bg-gray-100">
                   <Link href="/enterprise">Talk to sales</Link>
