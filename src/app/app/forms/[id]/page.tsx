@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Sparkles } from "lucide-react";
 import { LocalTime } from "@/components/local-time";
 import { Button } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth";
@@ -11,13 +12,24 @@ import { answerToText, isInput, type AnswerValue, type Field } from "@/lib/forms
 import { publicFormUrl } from "@/lib/site";
 import { isUuid } from "@/lib/utils";
 import { StatusLabel } from "../../status-label";
+import { AskPanel } from "./ask-panel";
 import { DeleteFormButton, PublishControls } from "./controls";
+import { InsightsPanel } from "./insights-panel";
 
 export const metadata: Metadata = { title: "Responses" };
 
 type Responses = Awaited<ReturnType<typeof listResponses>>;
 
-export default async function FormPage({ params }: { params: { id: string } }) {
+const TABS = [
+  { id: "summary", label: "Summary" },
+  { id: "responses", label: "Responses" },
+  { id: "ask", label: "Ask AI" },
+  { id: "insights", label: "Insights" },
+] as const;
+type TabId = (typeof TABS)[number]["id"];
+
+export default async function FormPage({ params, searchParams }: { params: { id: string }; searchParams: { tab?: string } }) {
+  const tab: TabId = TABS.some((t) => t.id === searchParams.tab) ? (searchParams.tab as TabId) : "summary";
   const user = await requireUser();
   const form = isUuid(params.id) ? await getOwnedForm(user.id, params.id) : null;
   if (!form) notFound();
@@ -49,29 +61,42 @@ export default async function FormPage({ params }: { params: { id: string } }) {
 
       <PublishControls formId={form.id} published={form.published} url={publicFormUrl(form.slug)} />
 
+      <nav aria-label="Form sections" className="mt-8 flex gap-6 overflow-x-auto border-b [scrollbar-width:none]">
+        {TABS.map((t) => (
+          <Link
+            key={t.id}
+            href={t.id === "summary" ? `/app/forms/${form.id}` : `/app/forms/${form.id}?tab=${t.id}`}
+            aria-current={tab === t.id ? "page" : undefined}
+            className="-mb-px flex shrink-0 items-center gap-1.5 border-b-2 border-transparent py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:border-foreground aria-[current=page]:text-foreground"
+          >
+            {(t.id === "ask" || t.id === "insights") && <Sparkles className="size-3.5" aria-hidden />}
+            {t.label}
+            {t.id === "responses" && <span className="tabular-nums text-muted-foreground">{responses.length}</span>}
+          </Link>
+        ))}
+      </nav>
+
       {responses.length === 0 ? (
         <div className="mt-14 max-w-md">
           <h2 className="text-lg font-semibold">No responses yet</h2>
           <p className="mt-2 text-muted-foreground">
             {form.published
-              ? "Share the link above. Responses appear here as soon as they’re submitted."
+              ? "Share the link above. Responses appear here as soon as they’re submitted, and AI analysis unlocks with them."
               : "Publish the form to get a link you can share."}
           </p>
         </div>
+      ) : tab === "summary" ? (
+        <Summary fields={form.fields} responses={responses} />
+      ) : tab === "responses" ? (
+        <ol className="mt-4 divide-y border-b">
+          {responses.map((r) => (
+            <ResponseItem key={r.id} fields={form.fields} response={r} />
+          ))}
+        </ol>
+      ) : tab === "ask" ? (
+        <AskPanel formId={form.id} total={responses.length} suggestions={suggestQuestions(form.fields)} />
       ) : (
-        <>
-          <Summary fields={form.fields} responses={responses} />
-          <section className="mt-14" aria-labelledby="responses-heading">
-            <h2 id="responses-heading" className="text-lg font-semibold">
-              {responses.length} {responses.length === 1 ? "response" : "responses"}
-            </h2>
-            <ol className="mt-4 divide-y border-y">
-              {responses.map((r) => (
-                <ResponseItem key={r.id} fields={form.fields} response={r} />
-              ))}
-            </ol>
-          </section>
-        </>
+        <InsightsPanel formId={form.id} insights={form.insights} total={responses.length} />
       )}
 
       <div className="mt-16 border-t pt-6">
@@ -288,4 +313,19 @@ function ResponseItem({ fields, response }: { fields: Field[]; response: Respons
       </dl>
     </li>
   );
+}
+
+/** Starter questions tailored to the form's fields. */
+function suggestQuestions(fields: Field[]): string[] {
+  const out: string[] = [];
+  const text = fields.find((f) => f.type === "long_text");
+  const score = fields.find((f) => f.type === "rating" || f.type === "scale");
+  const choice = fields.find((f) => f.type === "single_choice" || f.type === "multi_choice" || f.type === "dropdown");
+  // Strip a trailing "?" so labels read naturally inside the suggestion.
+  const name = (f: Field) => `“${f.label.replace(/[?？]\s*$/, "")}”`;
+  if (text) out.push(`What are the most common themes in ${name(text)}?`);
+  if (score) out.push(`What do people with a low score on ${name(score)} have in common?`);
+  if (choice) out.push(`How do answers differ by ${name(choice)}?`);
+  out.push("What should we act on first?");
+  return out.slice(0, 4);
 }

@@ -1,6 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import type { FieldSettings, FieldType } from "@/lib/forms/fields";
 import type { FormSettings, Theme } from "@/lib/forms/design";
+import type { StoredInsights } from "@/lib/ai/insights-types";
 import {
   boolean,
   customType,
@@ -49,6 +50,8 @@ export const forms = pgTable(
     // Parsed through themeSchema / formSettingsSchema on read, so missing keys get defaults.
     theme: jsonb("theme").$type<Partial<Theme>>().notNull().default({}),
     settings: jsonb("settings").$type<Partial<FormSettings>>().notNull().default({}),
+    // Cached AI insights; regenerated on demand.
+    insights: jsonb("insights").$type<StoredInsights | null>(),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

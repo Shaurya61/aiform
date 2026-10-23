@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { embedPending } from "@/lib/ai/embeddings";
 import { SubmissionError, submitResponse } from "@/lib/data/responses";
 
 export async function POST(request: Request, { params }: { params: { slug: string } }) {
@@ -11,7 +12,9 @@ export async function POST(request: Request, { params }: { params: { slug: strin
   if (body.website) return NextResponse.json({ ok: true });
 
   try {
-    await submitResponse(params.slug, body.answers ?? {});
+    const response = await submitResponse(params.slug, body.answers ?? {});
+    // Make the response searchable for Ask right away; failures are retried at query time.
+    await embedPending(response.formId, 20);
     return NextResponse.json({ ok: true }, { status: 201 });
   } catch (error) {
     if (error instanceof SubmissionError) {

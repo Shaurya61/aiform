@@ -48,7 +48,7 @@ export async function submitResponse(slug: string, raw: Record<string, unknown>)
     const [response] = await tx
       .insert(responses)
       .values({ formId: form.id, content: toContent(form.fields, values) })
-      .returning({ id: responses.id });
+      .returning({ id: responses.id, formId: responses.formId });
     await tx
       .insert(answers)
       .values([...values].map(([questionId, value]) => ({ responseId: response.id, questionId, value })));

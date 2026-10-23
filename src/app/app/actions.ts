@@ -5,7 +5,11 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { createForm, deleteForm, setPublished, updateForm } from "@/lib/data/forms";
 import { isUuid } from "@/lib/utils";
-import { formSchema } from "@/lib/validators";
+import { formSchema, type FormInput } from "@/lib/validators";
+import { AIError } from "@/lib/ai/gemini";
+import { askResponses, type AskResult } from "@/lib/ai/ask";
+import { generateForm } from "@/lib/ai/generate-form";
+import { generateInsights } from "@/lib/ai/insights";
 
 export type SaveFormResult = { error: string; path?: (string | number)[] };
 
@@ -43,4 +47,43 @@ export async function removeForm(formId: string) {
   if (isUuid(formId)) await deleteForm(user.id, formId);
   revalidatePath("/app");
   redirect("/app");
+}
+
+export async function generateFormAction(request: string): Promise<{ form: FormInput } | { error: string }> {
+  await requireUser();
+  const prompt = request.trim().slice(0, 2000);
+  if (prompt.length < 8) return { error: "Describe the form in a few more words." };
+  try {
+    return { form: await generateForm(prompt) };
+  } catch (error) {
+    if (error instanceof AIError) return { error: error.message };
+    throw error;
+  }
+}
+
+export async function askAction(formId: string, question: string): Promise<AskResult | { error: string }> {
+  const user = await requireUser();
+  const q = question.trim().slice(0, 500);
+  if (!isUuid(formId)) return { error: "This form no longer exists." };
+  if (q.length < 3) return { error: "Ask a full question." };
+  try {
+    return (await askResponses(user.id, formId, q)) ?? { error: "This form no longer exists." };
+  } catch (error) {
+    if (error instanceof AIError) return { error: error.message };
+    throw error;
+  }
+}
+
+export async function refreshInsightsAction(formId: string): Promise<{ ok: true } | { error: string }> {
+  const user = await requireUser();
+  if (!isUuid(formId)) return { error: "This form no longer exists." };
+  try {
+    const result = await generateInsights(user.id, formId);
+    if (!result) return { error: "Collect a few responses first." };
+    revalidatePath(`/app/forms/${formId}`);
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof AIError) return { error: error.message };
+    throw error;
+  }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, Monitor, Smartphone } from "lucide-react";
+import { Eye, Monitor, Smartphone, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { FIELD_ICONS } from "@/components/field-icons";
@@ -12,13 +12,13 @@ import { isDark, type FormSettings, type Theme } from "@/lib/forms/design";
 import { defaultSettings, isInput, type Field, type FieldType } from "@/lib/forms/fields";
 import { cn } from "@/lib/utils";
 import type { FormInput } from "@/lib/validators";
-import { saveForm } from "../actions";
+import { generateFormAction, saveForm } from "../actions";
 import { AddFieldButton } from "./builder/add-field";
 import { Row } from "./builder/controls";
 import { DesignPanel } from "./builder/design-panel";
 import { FieldCard, type Draft } from "./builder/field-card";
 import { SettingsPanel } from "./builder/settings-panel";
-import { templates, type Template } from "./templates";
+import { templates } from "./templates";
 
 type ExistingForm = { id: string; title: string; description: string; fields: Field[]; theme: Theme; settings: FormSettings };
 
@@ -33,16 +33,112 @@ export function FormBuilder({ form }: { form?: ExistingForm }) {
 
 // ---------------------------------------------------------------------------
 
-function TemplatePicker({ onPick }: { onPick: (t: Template) => void }) {
+const EXAMPLES = [
+  "Waitlist sign-up for a meal-kit startup, ask about diet and city",
+  "Post-workshop feedback with NPS and what to improve",
+  "Volunteer application for an animal shelter",
+  "Bug report form for a mobile app",
+];
+
+function AIPrompt({ onDone }: { onDone: (f: FormInput) => void }) {
+  const [prompt, setPrompt] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  function run(text = prompt) {
+    setError(null);
+    startTransition(async () => {
+      const res = await generateFormAction(text);
+      if ("error" in res) setError(res.error);
+      else onDone(res.form);
+    });
+  }
+
+  return (
+    <section aria-labelledby="ai-heading" className="relative overflow-hidden rounded-2xl bg-foreground p-6 text-background sm:p-8">
+      <div className="flex items-center gap-2">
+        <Sparkles className="size-4 text-highlight" aria-hidden />
+        <h2 id="ai-heading" className="font-semibold">
+          Create with AI
+        </h2>
+      </div>
+      <p className="mt-1 text-background/70">Describe the form you need. You’ll get questions, answer types, pages and a theme to edit.</p>
+      <form
+        className="mt-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run();
+        }}
+      >
+        <label htmlFor="ai-prompt" className="sr-only">
+          Describe your form
+        </label>
+        <div className="rounded-xl bg-background p-2 text-foreground focus-within:ring-2 focus-within:ring-highlight">
+          <textarea
+            id="ai-prompt"
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                if (prompt.trim()) run();
+              }
+            }}
+            rows={2}
+            maxLength={2000}
+            disabled={pending}
+            placeholder="e.g. Registration for a 2-day design conference with ticket type, workshop choices and dietary needs"
+            className="w-full resize-none bg-transparent px-2 py-1.5 text-lg placeholder:text-muted-foreground/70 focus:outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
+          />
+          <div className="flex items-center justify-between gap-3 px-1">
+            <span className="text-xs text-muted-foreground">{pending ? "Drafting questions, choosing answer types…" : "Enter to generate"}</span>
+            <Button type="submit" isLoading={pending} disabled={!prompt.trim()}>
+              <Sparkles />
+              Generate form
+            </Button>
+          </div>
+        </div>
+      </form>
+      {error && (
+        <p role="alert" className="mt-3 text-sm text-red-300">
+          {error}
+        </p>
+      )}
+      <div className="mt-4 flex flex-wrap gap-2">
+        {EXAMPLES.map((ex) => (
+          <button
+            key={ex}
+            type="button"
+            disabled={pending}
+            onClick={() => {
+              setPrompt(ex);
+              run(ex);
+            }}
+            className="rounded-full border border-background/20 px-3 py-1 text-sm text-background/80 transition-colors hover:border-background/50 hover:text-background disabled:opacity-50"
+          >
+            {ex}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function TemplatePicker({ onPick }: { onPick: (t: FormInput) => void }) {
   return (
     <div className="mx-auto max-w-5xl">
       <Link href="/app" className="rounded-sm text-sm text-muted-foreground hover:text-foreground">
         Forms
       </Link>
       <h1 className="mt-1 text-3xl font-semibold">What are you building?</h1>
-      <p className="mt-2 max-w-xl text-lg text-muted-foreground">Start from a template. Every question, color and setting can be changed afterwards.</p>
+      <p className="mt-2 max-w-xl text-lg text-muted-foreground">Let AI draft it, or start from a template. Everything stays editable.</p>
 
-      <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-8">
+        <AIPrompt onDone={onPick} />
+      </div>
+
+      <h2 className="mt-12 text-lg font-semibold">Or start from a template</h2>
+      <ul className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {templates.map((t) => {
           const dark = isDark(t.theme.background);
           const inputs = t.fields.filter((f) => isInput(f.type));
