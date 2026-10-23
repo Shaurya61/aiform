@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { getOwnedForm } from "@/lib/data/forms";
 import { listResponses } from "@/lib/data/responses";
+import { answerToText, isInput } from "@/lib/forms/fields";
 import { isUuid } from "@/lib/utils";
 
 function cell(value: unknown) {
@@ -18,10 +19,11 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   if (!form) return new NextResponse("Not found", { status: 404 });
 
   const responses = await listResponses(user.id, form.id);
-  const header = ["Submitted at", ...form.questions.map((q) => q.label)];
+  const fields = form.fields.filter((f) => isInput(f.type));
+  const header = ["Submitted at", ...fields.map((f) => f.label)];
   const rows = responses.map((r) => {
-    const byQuestion = new Map(r.answers.map((a) => [a.questionId, a.value]));
-    return [r.submittedAt.toISOString(), ...form.questions.map((q) => byQuestion.get(q.id))];
+    const byField = new Map(r.answers.map((a) => [a.questionId, a.value]));
+    return [r.submittedAt.toISOString(), ...fields.map((f) => (byField.has(f.id) ? answerToText(f, byField.get(f.id)!) : ""))];
   });
   const csv = [header, ...rows].map((row) => row.map(cell).join(",")).join("\r\n");
   const filename = form.title.replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").toLowerCase() || "responses";

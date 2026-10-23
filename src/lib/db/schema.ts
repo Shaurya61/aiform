@@ -1,4 +1,6 @@
 import { relations, sql } from "drizzle-orm";
+import type { FieldSettings, FieldType } from "@/lib/forms/fields";
+import type { FormSettings, Theme } from "@/lib/forms/design";
 import {
   boolean,
   customType,
@@ -44,13 +46,14 @@ export const forms = pgTable(
     title: text("title").notNull(),
     description: text("description").notNull().default(""),
     published: boolean("published").notNull().default(false),
+    // Parsed through themeSchema / formSettingsSchema on read, so missing keys get defaults.
+    theme: jsonb("theme").$type<Partial<Theme>>().notNull().default({}),
+    settings: jsonb("settings").$type<Partial<FormSettings>>().notNull().default({}),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("forms_owner_idx").on(t.ownerId, t.createdAt)],
 );
-
-export const questionType = pgEnum("question_type", ["rating", "short_text", "long_text", "single_choice"]);
 
 export const questions = pgTable(
   "questions",
@@ -59,11 +62,12 @@ export const questions = pgTable(
     formId: uuid("form_id")
       .notNull()
       .references(() => forms.id, { onDelete: "cascade" }),
-    type: questionType("type").notNull(),
+    // Validated against FIELD_TYPES in the app; plain text so new types need no migration.
+    type: text("type").$type<FieldType>().notNull(),
     label: text("label").notNull(),
-    // Choices for single_choice; unused for other types.
-    options: jsonb("options").$type<string[]>().notNull().default([]),
-    required: boolean("required").notNull().default(true),
+    description: text("description").notNull().default(""),
+    settings: jsonb("settings").$type<FieldSettings>().notNull().default({}),
+    required: boolean("required").notNull().default(false),
     position: integer("position").notNull(),
   },
   (t) => [index("questions_form_idx").on(t.formId, t.position)],
@@ -92,8 +96,8 @@ export const responses = pgTable(
   ],
 );
 
-// Rating: number, text: string, single_choice: string.
-export type AnswerValue = number | string;
+export type { AnswerValue } from "@/lib/forms/fields";
+import type { AnswerValue } from "@/lib/forms/fields";
 
 export const answers = pgTable(
   "answers",

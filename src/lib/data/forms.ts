@@ -2,6 +2,9 @@ import "server-only";
 import { randomBytes } from "crypto";
 import { and, asc, count, desc, eq, inArray, max } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
+import type { Question } from "@/lib/db/schema";
+import { formSettingsSchema, themeSchema, type FormSettings, type Theme } from "@/lib/forms/design";
+import { FIELD_TYPES, settingsSchemas, type Field, type FieldInput } from "@/lib/forms/fields";
 import type { FormInput } from "@/lib/validators";
 
 const { forms, questions, responses } = schema;
@@ -10,6 +13,33 @@ const SLUG_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
 
 function newSlug() {
   return Array.from(randomBytes(10), (b) => SLUG_ALPHABET[b % SLUG_ALPHABET.length]).join("");
+}
+
+export type { Field };
+
+/** A stored field with its settings filled out to the current shape. */
+export function toField(q: Question): Field {
+  const type = (FIELD_TYPES as readonly string[]).includes(q.type) ? q.type : "short_text";
+  const parsed = settingsSchemas[type].safeParse(q.settings);
+  return {
+    id: q.id,
+    type,
+    label: q.label,
+    description: q.description,
+    required: q.required,
+    settings: parsed.success ? parsed.data : settingsSchemas[type].parse({}),
+  } as Field;
+}
+
+export type FormDesign = { theme: Theme; settings: FormSettings };
+
+function toDesign(row: { theme: unknown; settings: unknown }): FormDesign {
+  const theme = themeSchema.safeParse(row.theme);
+  const settings = formSettingsSchema.safeParse(row.settings);
+  return {
+    theme: theme.success ? theme.data : themeSchema.parse({}),
+    settings: settings.success ? settings.data : formSettingsSchema.parse({}),
+  };
 }
 
 export async function listForms(ownerId: string) {
@@ -32,48 +62,64 @@ export async function listForms(ownerId: string) {
 
 /** Returns null when the form doesn't exist or isn't owned by `ownerId`. */
 export async function getOwnedForm(ownerId: string, formId: string) {
-  return (
-    (await db.query.forms.findFirst({
-      where: and(eq(forms.id, formId), eq(forms.ownerId, ownerId)),
-      with: { questions: { orderBy: asc(questions.position) } },
-    })) ?? null
-  );
+  const row = await db.query.forms.findFirst({
+    where: and(eq(forms.id, formId), eq(forms.ownerId, ownerId)),
+    with: { questions: { orderBy: asc(questions.position) } },
+  });
+  if (!row) return null;
+  const { questions: qs, theme: _t, settings: _s, ...rest } = row;
+  return { ...rest, ...toDesign(row), fields: qs.map(toField) };
 }
 
 /** Public lookup for the respondent-facing page. Unpublished forms are hidden. */
 export async function getPublishedForm(slug: string) {
-  return (
-    (await db.query.forms.findFirst({
-      where: and(eq(forms.slug, slug), eq(forms.published, true)),
-      columns: { id: true, title: true, description: true },
-      with: { questions: { orderBy: asc(questions.position) } },
-    })) ?? null
-  );
+  const row = await db.query.forms.findFirst({
+    where: and(eq(forms.slug, slug), eq(forms.published, true)),
+    columns: { id: true, title: true, description: true, theme: true, settings: true },
+    with: { questions: { orderBy: asc(questions.position) } },
+  });
+  if (!row) return null;
+  return { id: row.id, title: row.title, description: row.description, ...toDesign(row), fields: row.questions.map(toField) };
 }
+
+export type PublicFormData = NonNullable<Awaited<ReturnType<typeof getPublishedForm>>>;
+
+const fieldRow = ({ id: _id, ...f }: FieldInput, formId: string, position: number) => ({ ...f, formId, position });
 
 export async function createForm(ownerId: string, input: FormInput) {
   return db.transaction(async (tx) => {
     const [form] = await tx
       .insert(forms)
-      .values({ ownerId, slug: newSlug(), title: input.title, description: input.description })
+      .values({
+        ownerId,
+        slug: newSlug(),
+        title: input.title,
+        description: input.description,
+        theme: input.theme,
+        settings: input.settings,
+      })
       .returning();
-    await tx
-      .insert(questions)
-      .values(input.questions.map(({ id: _id, ...q }, position) => ({ ...q, formId: form.id, position })));
+    if (input.fields.length) await tx.insert(questions).values(input.fields.map((f, i) => fieldRow(f, form.id, i)));
     return form;
   });
 }
 
 /**
- * Syncs the form's questions with `input`: questions carrying a known id are
- * updated in place (answers stay attached), new ones are inserted, and missing
- * ones are deleted along with their answers.
+ * Syncs the form's fields with `input`: fields carrying a known id are updated
+ * in place (answers stay attached), new ones are inserted, and missing ones are
+ * deleted along with their answers.
  */
 export async function updateForm(ownerId: string, formId: string, input: FormInput) {
   return db.transaction(async (tx) => {
     const [form] = await tx
       .update(forms)
-      .set({ title: input.title, description: input.description, updatedAt: new Date() })
+      .set({
+        title: input.title,
+        description: input.description,
+        theme: input.theme,
+        settings: input.settings,
+        updatedAt: new Date(),
+      })
       .where(and(eq(forms.id, formId), eq(forms.ownerId, ownerId)))
       .returning();
     if (!form) return null;
@@ -83,12 +129,12 @@ export async function updateForm(ownerId: string, formId: string, input: FormInp
     );
     const keptIds = new Set<string>();
 
-    for (const [position, { id, ...q }] of input.questions.entries()) {
-      if (id && existingIds.has(id)) {
-        keptIds.add(id);
-        await tx.update(questions).set({ ...q, position }).where(eq(questions.id, id));
+    for (const [position, field] of input.fields.entries()) {
+      if (field.id && existingIds.has(field.id)) {
+        keptIds.add(field.id);
+        await tx.update(questions).set(fieldRow(field, formId, position)).where(eq(questions.id, field.id));
       } else {
-        await tx.insert(questions).values({ ...q, formId, position });
+        await tx.insert(questions).values(fieldRow(field, formId, position));
       }
     }
     const removed = [...existingIds].filter((id) => !keptIds.has(id));

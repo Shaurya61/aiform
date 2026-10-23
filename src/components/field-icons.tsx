@@ -1,0 +1,37 @@
+import {
+  AlignLeft,
+  AtSign,
+  Calendar,
+  ChevronDownSquare,
+  CircleDot,
+  Gauge,
+  Hash,
+  Link2,
+  ListOrdered,
+  type LucideIcon,
+  Phone,
+  SeparatorHorizontal,
+  SquareCheck,
+  Star,
+  ThumbsUp,
+  Type,
+} from "lucide-react";
+import type { FieldType } from "@/lib/forms/fields";
+
+export const FIELD_ICONS: Record<FieldType, LucideIcon> = {
+  short_text: Type,
+  long_text: AlignLeft,
+  email: AtSign,
+  phone: Phone,
+  url: Link2,
+  number: Hash,
+  date: Calendar,
+  rating: Star,
+  scale: Gauge,
+  single_choice: CircleDot,
+  multi_choice: SquareCheck,
+  dropdown: ChevronDownSquare,
+  yes_no: ThumbsUp,
+  ranking: ListOrdered,
+  section: SeparatorHorizontal,
+};
