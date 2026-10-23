@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, LogOut, Menu, Plus, Sparkles, X } from "lucide-react";
+import { FileText, LayoutDashboard, LogOut, Menu, Plus, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
@@ -45,8 +45,8 @@ function SidebarContent({ user, data, onNavigate }: { user: User; data: SidebarD
       </Button>
 
       <nav aria-label="Main" className="flex flex-col gap-0.5">
-        <NavItem href="/app" icon={FileText} active={onFormsHome} onNavigate={onNavigate} count={data.formCount}>
-          All forms
+        <NavItem href="/app" icon={LayoutDashboard} active={onFormsHome} onNavigate={onNavigate}>
+          Home
         </NavItem>
         <NavItem href="/app/forms/new#ai" icon={Sparkles} active={false} onNavigate={onNavigate}>
           Create with AI
