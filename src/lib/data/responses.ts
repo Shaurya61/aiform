@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, lt, or, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { AnswerError, answerToText, isInput, parseAnswer, type AnswerValue } from "@/lib/forms/fields";
 import { getPublishedForm, type Field } from "./forms";
@@ -56,18 +56,75 @@ export async function submitResponse(slug: string, raw: Record<string, unknown>)
   });
 }
 
-/** Responses for a form the caller owns, newest first. Empty if not owned. */
-export async function listResponses(ownerId: string, formId: string) {
-  const owned = await db.query.forms.findFirst({
+export const PAGE_SIZE = 25;
+
+async function owns(ownerId: string, formId: string) {
+  const row = await db.query.forms.findFirst({
     where: and(eq(forms.id, formId), eq(forms.ownerId, ownerId)),
     columns: { id: true },
   });
-  if (!owned) return [];
+  return Boolean(row);
+}
 
-  return db.query.responses.findMany({
-    where: eq(responses.formId, formId),
+/**
+ * One page of responses, newest first, optionally filtered by a full-text search.
+ * Returns nothing if the form isn't owned by `ownerId`.
+ */
+export async function listResponsesPage(ownerId: string, formId: string, { page = 1, q = "" }: { page?: number; q?: string }) {
+  if (!(await owns(ownerId, formId))) return { rows: [], total: 0, page: 1, pages: 1 };
+
+  const query = q.trim().slice(0, 200);
+  const where = query
+    ? and(eq(responses.formId, formId), sql`${responses.search} @@ websearch_to_tsquery('english', ${query})`)
+    : eq(responses.formId, formId);
+
+  const [{ n: total }] = await db.select({ n: count() }).from(responses).where(where);
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const current = Math.min(Math.max(1, Math.floor(page) || 1), pages);
+
+  const rows = await db.query.responses.findMany({
+    where,
     columns: { id: true, submittedAt: true },
     with: { answers: { columns: { questionId: true, value: true } } },
-    orderBy: desc(responses.submittedAt),
+    orderBy: [desc(responses.submittedAt), desc(responses.id)],
+    limit: PAGE_SIZE,
+    offset: (current - 1) * PAGE_SIZE,
   });
+  return { rows, total, page: current, pages };
+}
+
+export type ResponseRow = Awaited<ReturnType<typeof listResponsesPage>>["rows"][number];
+
+/**
+ * Walks every response in batches (keyset pagination), for exports.
+ * The caller must have checked ownership.
+ */
+export async function* iterateResponses(formId: string, batchSize = 2000): AsyncGenerator<ResponseRow[]> {
+  let cursor: { submittedAt: Date; id: string } | null = null;
+  for (;;) {
+    const c: { submittedAt: Date; id: string } | null = cursor;
+    const batch: ResponseRow[] = await db.query.responses.findMany({
+      where: c
+        ? and(
+            eq(responses.formId, formId),
+            or(lt(responses.submittedAt, c.submittedAt), and(eq(responses.submittedAt, c.submittedAt), lt(responses.id, c.id))),
+          )
+        : eq(responses.formId, formId),
+      columns: { id: true, submittedAt: true },
+      with: { answers: { columns: { questionId: true, value: true } } },
+      orderBy: [desc(responses.submittedAt), desc(responses.id)],
+      limit: batchSize,
+    });
+    if (batch.length === 0) return;
+    yield batch;
+    if (batch.length < batchSize) return;
+    const last: ResponseRow = batch[batch.length - 1];
+    cursor = { submittedAt: last.submittedAt, id: last.id };
+  }
+}
+
+/** Caller must have checked ownership. */
+export async function countResponses(formId: string) {
+  const [{ n }] = await db.select({ n: count() }).from(responses).where(eq(responses.formId, formId));
+  return n;
 }

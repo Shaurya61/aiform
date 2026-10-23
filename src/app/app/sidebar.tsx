@@ -80,8 +80,8 @@ function SidebarContent({ user, data, onNavigate }: { user: User; data: SidebarD
                     />
                     <span className="min-w-0 flex-1 truncate">{f.title}</span>
                     {f.responseCount > 0 && (
-                      <span className="rounded-full bg-muted px-1.5 text-[11px] font-medium tabular-nums text-muted-foreground group-hover:bg-background">
-                        {f.responseCount}
+                      <span className="rounded-full bg-muted px-1.5 text-[11px] font-medium text-muted-foreground group-hover:bg-background">
+                        {f.responseCount.toLocaleString()}
                       </span>
                     )}
                   </Link>
@@ -94,7 +94,7 @@ function SidebarContent({ user, data, onNavigate }: { user: User; data: SidebarD
 
       <div className="space-y-3">
         <p className="px-2 text-xs text-muted-foreground">
-          <span className="font-semibold tabular-nums text-foreground">{data.responsesThisMonth}</span>{" "}
+          <span className="font-semibold text-foreground">{data.responsesThisMonth.toLocaleString()}</span>{" "}
           {data.responsesThisMonth === 1 ? "response" : "responses"} this month
         </p>
         <AccountCard user={user} />

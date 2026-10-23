@@ -2,7 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { getOwnedForm } from "@/lib/data/forms";
-import { listResponses } from "@/lib/data/responses";
+import { getAggregates } from "@/lib/data/aggregates";
 import { statsDigest } from "@/lib/forms/stats";
 import { embedPending } from "./embeddings";
 import { embed, generateJSON } from "./gemini";
@@ -82,14 +82,14 @@ const SCHEMA = {
 export async function askResponses(ownerId: string, formId: string, question: string): Promise<AskResult | null> {
   const form = await getOwnedForm(ownerId, formId);
   if (!form) return null;
-  const all = await listResponses(ownerId, formId);
-  if (all.length === 0) return { lead: "There are no responses yet, so there’s nothing to analyse.", points: [], citations: [], searched: 0, total: 0 };
+  const agg = await getAggregates(formId, form.fields);
+  if (agg.total === 0) return { lead: "There are no responses yet, so there’s nothing to analyse.", points: [], citations: [], searched: 0, total: 0 };
 
   await embedPending(formId);
 
   // Small forms: give the model everything. Larger ones: retrieve the relevant part.
   let rows: Row[];
-  if (all.length <= CONTEXT_SIZE) {
+  if (agg.total <= CONTEXT_SIZE) {
     const res = await db.execute<Row>(sql`SELECT id, content, submitted_at FROM responses WHERE form_id = ${formId} ORDER BY submitted_at DESC`);
     rows = res.rows;
   } else {
@@ -100,7 +100,7 @@ export async function askResponses(ownerId: string, formId: string, question: st
   const prompt = `Form: "${form.title}"
 
 STATISTICS (all responses)
-${statsDigest(form.fields, all)}
+${statsDigest(form.fields, agg)}
 
 RELEVANT RESPONSES (sample of ${rows.length})
 ${numbered}
@@ -126,5 +126,5 @@ ${question}`;
     const quote = c.quote && row.content.includes(c.quote) ? c.quote : "";
     citations.push({ n: c.n, responseId: row.id, submittedAt: new Date(row.submitted_at).toISOString(), content: row.content, quote });
   }
-  return { lead: out.lead ?? "", points, citations: citations.sort((a, b) => a.n - b.n), searched: rows.length, total: all.length };
+  return { lead: out.lead ?? "", points, citations: citations.sort((a, b) => a.n - b.n), searched: rows.length, total: agg.total };
 }

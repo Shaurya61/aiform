@@ -1,17 +1,16 @@
-import { isInput, type AnswerValue, type Field } from "./fields";
-
-type ResponseAnswers = { answers: { questionId: string; value: AnswerValue }[] }[];
+import { npsFrom, numericStats, type FormAggregates } from "@/lib/data/aggregates";
+import { isInput, type Field } from "./fields";
 
 /**
  * Exact aggregates per field, as plain text for an LLM prompt. Retrieval only
  * sees a sample of responses, so counts and averages must come from here.
  */
-export function statsDigest(fields: Field[], responses: ResponseAnswers): string {
-  const lines = [`Total responses: ${responses.length}`];
+export function statsDigest(fields: Field[], agg: FormAggregates): string {
+  const lines = [`Total responses: ${agg.total}`];
   for (const f of fields.filter((x) => isInput(x.type))) {
-    const values = responses.flatMap((r) => r.answers.filter((a) => a.questionId === f.id).map((a) => a.value));
-    const head = `- "${f.label}" (${f.type}, ${values.length} answered)`;
-    if (values.length === 0) {
+    const a = agg.fields.get(f.id);
+    const head = `- "${f.label}" (${f.type}, ${a?.answered ?? 0} answered)`;
+    if (!a || a.answered === 0) {
       lines.push(`${head}: no answers`);
       continue;
     }
@@ -19,36 +18,33 @@ export function statsDigest(fields: Field[], responses: ResponseAnswers): string
       case "rating":
       case "scale":
       case "number": {
-        const nums = values as number[];
-        const avg = nums.reduce((a, b) => a + b, 0) / nums.length;
-        const dist = Object.entries(nums.reduce<Record<string, number>>((m, v) => ((m[v] = (m[v] ?? 0) + 1), m), {}))
-          .map(([k, c]) => `${k}: ${c}`)
+        const s = numericStats(a);
+        const dist = a.distribution
+          .sort((x, y) => Number(x.value) - Number(y.value))
+          .map((d) => `${d.value}: ${d.count}`)
           .join(", ");
-        let extra = "";
-        if (f.type === "scale" && f.settings.min === 0 && f.settings.max === 10) {
-          const nps = Math.round(((nums.filter((v) => v >= 9).length - nums.filter((v) => v <= 6).length) / nums.length) * 100);
-          extra = `, NPS ${nps}`;
-        }
-        lines.push(`${head}: average ${avg.toFixed(2)}${extra}; distribution {${dist}}`);
+        const nps = f.type === "scale" && f.settings.min === 0 && f.settings.max === 10 ? `, NPS ${npsFrom(a)}` : "";
+        lines.push(`${head}: average ${s?.avg.toFixed(2)}${nps}; distribution {${dist}}`);
         break;
       }
       case "single_choice":
       case "dropdown":
-      case "yes_no":
-      case "multi_choice": {
+      case "yes_no": {
         const opts = f.type === "yes_no" ? ["Yes", "No"] : f.settings.options;
-        const flat = values.flatMap((v) => (Array.isArray(v) ? v : [String(v)]));
-        lines.push(`${head}: ${opts.map((o) => `${o}: ${flat.filter((v) => v === o).length}`).join(", ")}`);
+        lines.push(`${head}: ${opts.map((o) => `${o}: ${a.distribution.find((d) => d.value === o)?.count ?? 0}`).join(", ")}`);
         break;
       }
-      case "ranking": {
-        const avg = f.settings.options.map((o) => {
-          const pos = (values as string[][]).map((v) => v.indexOf(o) + 1).filter((p) => p > 0);
-          return `${o}: avg position ${(pos.reduce((a, b) => a + b, 0) / (pos.length || 1)).toFixed(1)}`;
-        });
-        lines.push(`${head}: ${avg.join(", ")}`);
+      case "multi_choice":
+        lines.push(`${head}: ${f.settings.options.map((o) => `${o}: ${a.picks.find((d) => d.value === o)?.count ?? 0}`).join(", ")}`);
         break;
-      }
+      case "ranking":
+        lines.push(
+          `${head}: ${[...a.rankAverages]
+            .sort((x, y) => x.avg - y.avg)
+            .map((r) => `${r.value}: avg position ${r.avg.toFixed(1)}`)
+            .join(", ")}`,
+        );
+        break;
       default:
         lines.push(`${head}: free text (see individual responses)`);
     }

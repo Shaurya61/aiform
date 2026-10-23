@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { getOwnedForm } from "@/lib/data/forms";
-import { listResponses } from "@/lib/data/responses";
+import { getAggregates } from "@/lib/data/aggregates";
 import { statsDigest } from "@/lib/forms/stats";
 import { generateJSON } from "./gemini";
 import type { Insights, StoredInsights } from "./insights-types";
@@ -46,8 +46,8 @@ const SCHEMA = {
 export async function generateInsights(ownerId: string, formId: string): Promise<StoredInsights | null> {
   const form = await getOwnedForm(ownerId, formId);
   if (!form) return null;
-  const all = await listResponses(ownerId, formId);
-  if (all.length === 0) return null;
+  const agg = await getAggregates(formId, form.fields);
+  if (agg.total === 0) return null;
 
   const rows = await db.query.responses.findMany({
     where: eq(schema.responses.formId, formId),
@@ -66,7 +66,7 @@ export async function generateInsights(ownerId: string, formId: string): Promise
 
   const data = await generateJSON<Insights>({
     system: SYSTEM,
-    prompt: `Form: "${form.title}"\n\nSTATISTICS\n${statsDigest(form.fields, all)}\n\nRESPONSES (${docs.length} of ${all.length}, newest first)\n${docs.join("\n")}`,
+    prompt: `Form: "${form.title}"\n\nSTATISTICS\n${statsDigest(form.fields, agg)}\n\nRESPONSES (${docs.length} of ${agg.total}, newest first)\n${docs.join("\n")}`,
     schema: SCHEMA,
     temperature: 0.3,
   });
@@ -79,7 +79,7 @@ export async function generateInsights(ownerId: string, formId: string): Promise
     quotes: (t.quotes ?? []).filter((q) => q && corpus.includes(q)).slice(0, 3),
   }));
 
-  const stored: StoredInsights = { generatedAt: new Date().toISOString(), responseCount: all.length, data };
+  const stored: StoredInsights = { generatedAt: new Date().toISOString(), responseCount: agg.total, data };
   await db
     .update(schema.forms)
     .set({ insights: stored })
