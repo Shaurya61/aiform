@@ -10,10 +10,22 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <aside className="flex items-center justify-between border-b px-5 py-3 md:sticky md:top-0 md:h-screen md:flex-col md:items-stretch md:justify-start md:border-b-0 md:border-r md:px-3 md:py-5">
         <Wordmark href="/app" className="md:mx-2 md:mb-8" />
         <NavLinks />
-        <div className="hidden md:mt-auto md:block md:px-2">
-          <p className="truncate text-sm font-medium">{user.name ?? user.email}</p>
-          {user.name && <p className="truncate text-sm text-muted-foreground">{user.email}</p>}
-          <SignOutButton className="-ml-2 mt-2" />
+        <div className="hidden rounded-xl border bg-card p-3 md:mt-auto md:block">
+          <div className="flex items-center gap-2.5">
+            {user.image ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={user.image} alt="" className="size-9 shrink-0 rounded-full object-cover" />
+            ) : (
+              <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-foreground text-sm font-semibold uppercase text-background">
+                {(user.name ?? user.email ?? "?").charAt(0)}
+              </span>
+            )}
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium">{user.name ?? user.email}</p>
+              {user.name && <p className="truncate text-xs text-muted-foreground">{user.email}</p>}
+            </div>
+          </div>
+          <SignOutButton className="mt-3 w-full" />
         </div>
       </aside>
       <main className="min-w-0 px-5 py-8 sm:px-8 md:px-12 md:py-12">{children}</main>

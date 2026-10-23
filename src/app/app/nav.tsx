@@ -1,8 +1,10 @@
 "use client";
 
+import { LogOut } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -25,15 +27,26 @@ export function NavLinks() {
           {l.label}
         </Link>
       ))}
-      <SignOutButton className="md:hidden" />
+      <SignOutButton className="ml-1 md:hidden" />
     </nav>
   );
 }
 
 export function SignOutButton({ className }: { className?: string }) {
+  const [pending, setPending] = useState(false);
   return (
-    <Button variant="ghost" size="sm" className={className} onClick={() => signOut({ callbackUrl: "/" })}>
-      Log out
+    <Button
+      variant="outline"
+      size="sm"
+      className={cn("hover:border-destructive/40 hover:bg-destructive/5 hover:text-destructive", className)}
+      isLoading={pending}
+      onClick={() => {
+        setPending(true);
+        signOut({ callbackUrl: "/" });
+      }}
+    >
+      {!pending && <LogOut aria-hidden />}
+      {pending ? "Logging out…" : "Log out"}
     </Button>
   );
 }
