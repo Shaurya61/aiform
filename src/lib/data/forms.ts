@@ -1,6 +1,6 @@
 import "server-only";
 import { randomBytes } from "crypto";
-import { and, asc, count, desc, eq, inArray, max } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, max } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import type { Question } from "@/lib/db/schema";
 import { formSettingsSchema, themeSchema, type FormSettings, type Theme } from "@/lib/forms/design";
@@ -59,6 +59,30 @@ export async function listForms(ownerId: string) {
     .groupBy(forms.id)
     .orderBy(desc(forms.createdAt));
 }
+
+/** What the app sidebar shows: recently active forms and this month's activity. */
+export async function getSidebarData(ownerId: string) {
+  const all = await listForms(ownerId);
+  const activity = (f: (typeof all)[number]) => new Date(f.lastResponseAt ?? f.createdAt).getTime();
+  const recent = [...all].sort((a, b) => activity(b) - activity(a)).slice(0, 7);
+
+  const monthStart = new Date();
+  monthStart.setDate(1);
+  monthStart.setHours(0, 0, 0, 0);
+  const [month] = await db
+    .select({ n: count(responses.id) })
+    .from(responses)
+    .innerJoin(forms, eq(forms.id, responses.formId))
+    .where(and(eq(forms.ownerId, ownerId), gte(responses.submittedAt, monthStart)));
+
+  return {
+    formCount: all.length,
+    responsesThisMonth: month?.n ?? 0,
+    recent: recent.map((f) => ({ id: f.id, title: f.title, published: f.published, responseCount: f.responseCount })),
+  };
+}
+
+export type SidebarData = Awaited<ReturnType<typeof getSidebarData>>;
 
 /** Returns null when the form doesn't exist or isn't owned by `ownerId`. */
 export async function getOwnedForm(ownerId: string, formId: string) {

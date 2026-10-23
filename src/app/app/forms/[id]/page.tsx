@@ -6,6 +6,7 @@ import { LocalTime } from "@/components/local-time";
 import { Button } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth";
 import { getOwnedForm } from "@/lib/data/forms";
+import { listAsks } from "@/lib/data/ask-history";
 import { listResponses } from "@/lib/data/responses";
 import { FIELD_ICONS } from "@/components/field-icons";
 import { answerToText, isInput, type AnswerValue, type Field } from "@/lib/forms/fields";
@@ -94,7 +95,12 @@ export default async function FormPage({ params, searchParams }: { params: { id:
           ))}
         </ol>
       ) : tab === "ask" ? (
-        <AskPanel formId={form.id} total={responses.length} suggestions={suggestQuestions(form.fields)} />
+        <AskPanel
+          formId={form.id}
+          total={responses.length}
+          suggestions={suggestQuestions(form.fields)}
+          history={(await listAsks(user.id, form.id)).map((h) => ({ ...h, createdAt: h.createdAt.toISOString() }))}
+        />
       ) : (
         <InsightsPanel formId={form.id} insights={form.insights} total={responses.length} />
       )}

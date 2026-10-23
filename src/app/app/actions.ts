@@ -10,6 +10,7 @@ import { AIError } from "@/lib/ai/gemini";
 import { askResponses, type AskResult } from "@/lib/ai/ask";
 import { generateForm } from "@/lib/ai/generate-form";
 import { generateInsights } from "@/lib/ai/insights";
+import { deleteAsk, saveAsk } from "@/lib/data/ask-history";
 
 export type SaveFormResult = { error: string; path?: (string | number)[] };
 
@@ -30,7 +31,7 @@ export async function saveForm(formId: string | null, raw: unknown, publish = fa
     id = (await createForm(user.id, parsed.data)).id;
     if (publish) await setPublished(user.id, id, true);
   }
-  revalidatePath("/app");
+  revalidatePath("/app", "layout");
   redirect(`/app/forms/${id}`);
 }
 
@@ -39,13 +40,13 @@ export async function setFormPublished(formId: string, published: boolean) {
   if (!isUuid(formId)) return;
   await setPublished(user.id, formId, published);
   revalidatePath(`/app/forms/${formId}`);
-  revalidatePath("/app");
+  revalidatePath("/app", "layout");
 }
 
 export async function removeForm(formId: string) {
   const user = await requireUser();
   if (isUuid(formId)) await deleteForm(user.id, formId);
-  revalidatePath("/app");
+  revalidatePath("/app", "layout");
   redirect("/app");
 }
 
@@ -61,13 +62,16 @@ export async function generateFormAction(request: string): Promise<{ form: FormI
   }
 }
 
-export async function askAction(formId: string, question: string): Promise<AskResult | { error: string }> {
+export async function askAction(formId: string, question: string): Promise<(AskResult & { id: string }) | { error: string }> {
   const user = await requireUser();
   const q = question.trim().slice(0, 500);
   if (!isUuid(formId)) return { error: "This form no longer exists." };
   if (q.length < 3) return { error: "Ask a full question." };
   try {
-    return (await askResponses(user.id, formId, q)) ?? { error: "This form no longer exists." };
+    const result = await askResponses(user.id, formId, q);
+    if (!result) return { error: "This form no longer exists." };
+    const saved = await saveAsk(user.id, formId, q, result);
+    return { ...result, id: saved.id };
   } catch (error) {
     if (error instanceof AIError) return { error: error.message };
     throw error;
@@ -86,4 +90,9 @@ export async function refreshInsightsAction(formId: string): Promise<{ ok: true 
     if (error instanceof AIError) return { error: error.message };
     throw error;
   }
+}
+
+export async function deleteAskAction(id: string) {
+  const user = await requireUser();
+  if (isUuid(id)) await deleteAsk(user.id, id);
 }

@@ -2,6 +2,7 @@ import { relations, sql } from "drizzle-orm";
 import type { FieldSettings, FieldType } from "@/lib/forms/fields";
 import type { FormSettings, Theme } from "@/lib/forms/design";
 import type { StoredInsights } from "@/lib/ai/insights-types";
+import type { AskResult } from "@/lib/ai/ask-types";
 import {
   boolean,
   customType,
@@ -115,6 +116,24 @@ export const answers = pgTable(
     value: jsonb("value").$type<AnswerValue>().notNull(),
   },
   (t) => [uniqueIndex("answers_response_question_idx").on(t.responseId, t.questionId)],
+);
+
+// Ask AI questions and answers, kept per form so people can revisit them.
+export const askHistory = pgTable(
+  "ask_history",
+  {
+    id: id(),
+    formId: uuid("form_id")
+      .notNull()
+      .references(() => forms.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    question: text("question").notNull(),
+    result: jsonb("result").$type<AskResult>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("ask_history_form_idx").on(t.formId, t.createdAt)],
 );
 
 export const usersRelations = relations(users, ({ many }) => ({ forms: many(forms) }));

@@ -9,9 +9,9 @@ import { embed, generateJSON } from "./gemini";
 
 const CONTEXT_SIZE = 15;
 
-export type Citation = { n: number; responseId: string; submittedAt: string; content: string; quote: string };
-export type AnswerPoint = { text: string; cites: number[] };
-export type AskResult = { lead: string; points: AnswerPoint[]; citations: Citation[]; searched: number; total: number };
+import type { AnswerPoint, AskResult, Citation } from "./ask-types";
+
+export type { AnswerPoint, AskResult, Citation };
 
 type Row = { id: string; content: string; submitted_at: Date | string };
 

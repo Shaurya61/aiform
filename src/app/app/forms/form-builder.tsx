@@ -2,7 +2,7 @@
 
 import { Eye, Monitor, Smartphone, Sparkles } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { FIELD_ICONS } from "@/components/field-icons";
 import { FormRenderer } from "@/components/form-renderer/form-renderer";
 import { Button } from "@/components/ui/button";
@@ -45,6 +45,11 @@ function AIPrompt({ onDone }: { onDone: (f: FormInput) => void }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
+  // Arriving via "Create with AI" (#ai): put the cursor straight in the prompt.
+  useEffect(() => {
+    if (window.location.hash === "#ai") document.getElementById("ai-prompt")?.focus();
+  }, []);
+
   function run(text = prompt) {
     setError(null);
     startTransition(async () => {
@@ -55,7 +60,7 @@ function AIPrompt({ onDone }: { onDone: (f: FormInput) => void }) {
   }
 
   return (
-    <section aria-labelledby="ai-heading" className="relative overflow-hidden rounded-2xl bg-foreground p-6 text-background sm:p-8">
+    <section id="ai" aria-labelledby="ai-heading" className="relative scroll-mt-8 overflow-hidden rounded-2xl bg-foreground p-6 text-background sm:p-8">
       <div className="flex items-center gap-2">
         <Sparkles className="size-4 text-highlight" aria-hidden />
         <h2 id="ai-heading" className="font-semibold">

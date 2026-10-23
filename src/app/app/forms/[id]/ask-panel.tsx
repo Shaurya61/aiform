@@ -1,16 +1,30 @@
 "use client";
 
-import { ArrowUp, Sparkles } from "lucide-react";
+import { ArrowUp, Sparkles, Trash2 } from "lucide-react";
 import { useRef, useState, useTransition } from "react";
+import { RelativeTime } from "@/components/local-time";
 import { Button } from "@/components/ui/button";
-import type { AskResult, Citation } from "@/lib/ai/ask";
+import type { AskResult, Citation } from "@/lib/ai/ask-types";
 import { cn } from "@/lib/utils";
-import { askAction } from "../../actions";
+import { askAction, deleteAskAction } from "../../actions";
 
-type Turn = { id: number; question: string; result?: AskResult; error?: string };
+type Turn = { id: number; savedId?: string; question: string; result?: AskResult; error?: string; createdAt?: string };
+type HistoryEntry = { id: string; question: string; result: AskResult; createdAt: string };
 
-export function AskPanel({ formId, total, suggestions }: { formId: string; total: number; suggestions: string[] }) {
-  const [turns, setTurns] = useState<Turn[]>([]);
+export function AskPanel({
+  formId,
+  total,
+  suggestions,
+  history,
+}: {
+  formId: string;
+  total: number;
+  suggestions: string[];
+  history: HistoryEntry[];
+}) {
+  const [turns, setTurns] = useState<Turn[]>(() =>
+    history.map((h, i) => ({ id: -1 - i, savedId: h.id, question: h.question, result: h.result, createdAt: h.createdAt })),
+  );
   const [question, setQuestion] = useState("");
   const [pending, startTransition] = useTransition();
   const nextId = useRef(0);
@@ -23,7 +37,11 @@ export function AskPanel({ formId, total, suggestions }: { formId: string; total
     setQuestion("");
     startTransition(async () => {
       const res = await askAction(formId, text);
-      setTurns((t) => t.map((x) => (x.id === id ? ("error" in res ? { ...x, error: res.error } : { ...x, result: res }) : x)));
+      setTurns((t) =>
+        t.map((x) =>
+          x.id === id ? ("error" in res ? { ...x, error: res.error } : { ...x, savedId: res.id, result: res, createdAt: new Date().toISOString() }) : x,
+        ),
+      );
     });
   }
 
@@ -82,10 +100,31 @@ export function AskPanel({ formId, total, suggestions }: { formId: string; total
         </div>
       )}
 
-      <ol className="mt-8 space-y-10">
+      {turns.length > 0 && <h2 className="mt-10 text-sm font-medium text-muted-foreground">Your questions</h2>}
+      <ol className="mt-4 space-y-12">
         {turns.map((t) => (
           <li key={t.id}>
-            <p className="text-lg font-semibold">{t.question}</p>
+            <div className="flex items-start justify-between gap-4">
+              <p className="text-lg font-semibold">{t.question}</p>
+              {t.savedId && (
+                <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                  {t.createdAt && <RelativeTime date={t.createdAt} />}
+                  <button
+                    type="button"
+                    aria-label="Delete this question"
+                    title="Delete"
+                    onClick={() => {
+                      const savedId = t.savedId!;
+                      setTurns((all) => all.filter((x) => x.id !== t.id));
+                      deleteAskAction(savedId);
+                    }}
+                    className="ml-1 flex size-7 items-center justify-center rounded-md hover:bg-accent hover:text-destructive"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </span>
+              )}
+            </div>
             {t.error ? (
               <p role="alert" className="mt-3 text-sm text-destructive">
                 {t.error}
