@@ -10,9 +10,11 @@ import { cn } from "@/lib/utils";
 type Props = {
   slug: string;
   form: { title: string; description: string; questions: Question[] };
+  /** Builder preview: fully interactive, but never submits. */
+  preview?: boolean;
 };
 
-export function PublicForm({ slug, form }: Props) {
+export function PublicForm({ slug, form, preview }: Props) {
   const [answers, setAnswers] = useState<Record<string, string | number>>({});
   const [error, setError] = useState<{ message: string; questionId?: string } | null>(null);
   const [pending, setPending] = useState(false);
@@ -23,6 +25,10 @@ export function PublicForm({ slug, form }: Props) {
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
+    if (preview) {
+      setError({ message: "This is a preview. Responses aren’t sent." });
+      return;
+    }
     setPending(true);
     const website = new FormData(e.currentTarget).get("website");
     try {
@@ -57,7 +63,9 @@ export function PublicForm({ slug, form }: Props) {
 
   return (
     <form onSubmit={onSubmit} noValidate>
-      <h1 className="text-2xl font-semibold">{form.title}</h1>
+      <h1 className={cn("text-2xl font-semibold", !form.title && "text-muted-foreground/60")}>
+        {form.title || "Your form title"}
+      </h1>
       {form.description && <p className="mt-3 whitespace-pre-line text-muted-foreground">{form.description}</p>}
 
       {/* Honeypot: hidden from people and assistive tech, often filled by bots. */}
@@ -76,7 +84,7 @@ export function PublicForm({ slug, form }: Props) {
             <li key={q.id} id={`q-${q.id}`}>
               <fieldset aria-describedby={invalid ? `q-${q.id}-error` : undefined}>
                 <legend id={labelId} className="font-medium">
-                  {q.label}
+                  {q.label || <span className="text-muted-foreground/60">Your question</span>}
                   {!q.required && <span className="ml-2 text-sm font-normal text-muted-foreground">Optional</span>}
                 </legend>
                 <div className="mt-3">

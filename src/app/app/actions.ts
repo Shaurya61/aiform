@@ -9,7 +9,8 @@ import { formSchema } from "@/lib/validators";
 
 export type SaveFormResult = { error: string; path?: (string | number)[] };
 
-export async function saveForm(formId: string | null, raw: unknown): Promise<SaveFormResult> {
+/** Creates (formId null) or updates a form. `publish` only applies on create; edits keep the current status. */
+export async function saveForm(formId: string | null, raw: unknown, publish = false): Promise<SaveFormResult> {
   const user = await requireUser();
   if (formId && !isUuid(formId)) return { error: "This form no longer exists." };
   const parsed = formSchema.safeParse(raw);
@@ -23,6 +24,7 @@ export async function saveForm(formId: string | null, raw: unknown): Promise<Sav
     if (!(await updateForm(user.id, formId, parsed.data))) return { error: "This form no longer exists." };
   } else {
     id = (await createForm(user.id, parsed.data)).id;
+    if (publish) await setPublished(user.id, id, true);
   }
   revalidatePath("/app");
   redirect(`/app/forms/${id}`);
