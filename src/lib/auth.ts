@@ -2,21 +2,61 @@ import bcrypt from "bcryptjs";
 import { eq, sql } from "drizzle-orm";
 import { getServerSession, type AuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
+import GithubProvider from "next-auth/providers/github";
 import GoogleProvider from "next-auth/providers/google";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/lib/db";
 import { loginSchema } from "@/lib/validators";
 
-export const googleEnabled = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+const env = process.env;
+
+/**
+ * Social providers, each switched on by its credentials being present. The
+ * login page renders a button for every enabled one.
+ */
+const SOCIAL = [
+  {
+    id: "google",
+    name: "Google",
+    enabled: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+    provider: () => GoogleProvider({ clientId: env.GOOGLE_CLIENT_ID!, clientSecret: env.GOOGLE_CLIENT_SECRET! }),
+  },
+  {
+    id: "github",
+    name: "GitHub",
+    enabled: Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET),
+    provider: () =>
+      GithubProvider({
+        clientId: env.GITHUB_CLIENT_ID!,
+        clientSecret: env.GITHUB_CLIENT_SECRET!,
+        authorization: { params: { scope: "read:user user:email" } },
+        // GitHub's profile email can be unverified or hidden, so use the verified primary address only.
+        userinfo: {
+          url: "https://api.github.com/user",
+          async request({ tokens }) {
+            const headers = { Authorization: `Bearer ${tokens.access_token}`, "User-Agent": "sayso" };
+            const [profile, emails] = await Promise.all([
+              fetch("https://api.github.com/user", { headers }).then((r) => r.json()),
+              fetch("https://api.github.com/user/emails", { headers }).then((r) => r.json()),
+            ]);
+            const primary = Array.isArray(emails)
+              ? (emails as { email: string; primary: boolean; verified: boolean }[]).find((e) => e.primary && e.verified)
+              : undefined;
+            return { ...profile, email: primary?.email ?? null, email_verified: Boolean(primary) };
+          },
+        },
+      }),
+  },
+] as const;
+
+export const socialProviders = SOCIAL.filter((p) => p.enabled).map(({ id, name }) => ({ id, name }));
 
 export const authOptions: AuthOptions = {
   session: { strategy: "jwt" },
   pages: { signIn: "/login" },
   secret: process.env.NEXTAUTH_SECRET,
   providers: [
-    ...(googleEnabled
-      ? [GoogleProvider({ clientId: process.env.GOOGLE_CLIENT_ID!, clientSecret: process.env.GOOGLE_CLIENT_SECRET! })]
-      : []),
+    ...SOCIAL.filter((p) => p.enabled).map((p) => p.provider()),
     CredentialsProvider({
       name: "Email",
       credentials: { email: {}, password: {} },
@@ -38,22 +78,26 @@ export const authOptions: AuthOptions = {
     }),
   ],
   callbacks: {
-    async signIn({ account, profile }) {
-      if (account?.provider !== "google") return true;
-      if (!profile?.email || !(profile as { email_verified?: boolean }).email_verified) return false;
+    async signIn({ account, profile, user }) {
+      if (account?.type !== "oauth") return true;
+      const email = profile?.email?.toLowerCase();
+      // Only a provider-verified email may link to (or create) an account; otherwise
+      // anyone could attach someone else's address to a social login.
+      if (!email || (profile as { email_verified?: boolean }).email_verified !== true) {
+        return "/login?error=UnverifiedEmail";
+      }
 
-      // Links to an existing email/password account with the same verified email.
-      // Google has verified the address, so this also verifies a pending email/password signup.
+      // Links to an existing account with the same email, and verifies a pending email/password signup.
       await db
         .insert(schema.users)
-        .values({ email: profile.email.toLowerCase(), name: profile.name, image: (profile as { picture?: string }).picture, emailVerifiedAt: new Date() })
+        .values({ email, name: profile?.name ?? user.name, image: user.image, emailVerifiedAt: new Date() })
         .onConflictDoUpdate({ target: schema.users.email, set: { emailVerifiedAt: sql`coalesce(${schema.users.emailVerifiedAt}, now())` } });
       return true;
     },
     async jwt({ token, user, account }) {
       if (!user) return token;
-      if (account?.provider === "google") {
-        // `user.id` is Google's id here; swap in ours.
+      if (account?.type === "oauth") {
+        // `user.id` is the provider's id here; swap in ours.
         const row = await db.query.users.findFirst({
           where: eq(schema.users.email, user.email!.toLowerCase()),
           columns: { id: true },
