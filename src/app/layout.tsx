@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { JetBrains_Mono, Nunito, Schibsted_Grotesk, Source_Serif_4 } from "next/font/google";
 import { Toaster } from "sonner";
+import { themeScript } from "@/components/theme";
 import { site } from "@/lib/site";
 import "./globals.css";
 
@@ -21,10 +22,14 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${serif.variable} ${rounded.variable} ${mono.variable}`}>
+    <html lang="en" className={`${sans.variable} ${serif.variable} ${rounded.variable} ${mono.variable}`} suppressHydrationWarning>
+      <head>
+        {/* Sets the theme class before paint so there is no flash. */}
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body className="min-h-screen font-sans text-base">
         {children}
-        <Toaster position="bottom-right" toastOptions={{ className: "font-sans text-sm" }} />
+        <Toaster position="bottom-right" theme="system" toastOptions={{ className: "font-sans text-sm" }} />
       </body>
     </html>
   );

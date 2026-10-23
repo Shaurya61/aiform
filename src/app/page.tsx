@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LogoMark, Wordmark } from "@/components/brand";
+import { ThemeToggle } from "@/components/theme";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth";
 import { site } from "@/lib/site";
@@ -55,7 +56,7 @@ const reasons = [
 
 function Cite({ n }: { n: number }) {
   return (
-    <sup className="ml-0.5 rounded-sm bg-highlight px-1 py-px text-[0.65rem] font-semibold not-italic text-foreground">
+    <sup className="ml-0.5 rounded-sm bg-highlight px-1 py-px text-[0.65rem] font-semibold not-italic text-highlight-foreground">
       {n}
     </sup>
   );
@@ -116,7 +117,8 @@ export default async function LandingPage() {
     <div className="mx-auto flex min-h-screen max-w-6xl flex-col px-5 sm:px-8">
       <header className="flex h-16 items-center justify-between">
         <Wordmark className="text-lg" />
-        <nav className="flex items-center gap-1">
+        <nav className="flex items-center gap-2">
+          <ThemeToggle compact className="mr-1 hidden sm:inline-flex" />
           <Button asChild variant="ghost" size="sm">
             <Link href="/login">Log in</Link>
           </Button>

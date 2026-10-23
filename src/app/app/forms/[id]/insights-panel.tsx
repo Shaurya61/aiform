@@ -55,7 +55,7 @@ export function InsightsPanel({ formId, insights, total }: { formId: string; ins
         <p className="text-sm text-muted-foreground">
           Based on {insights.responseCount} {insights.responseCount === 1 ? "response" : "responses"}, updated{" "}
           <RelativeTime date={insights.generatedAt} />
-          {newSince > 0 && <span className="ml-2 rounded-sm bg-highlight px-1.5 py-0.5 font-medium text-foreground">{newSince} new since</span>}
+          {newSince > 0 && <span className="ml-2 rounded-sm bg-highlight px-1.5 py-0.5 font-medium text-highlight-foreground">{newSince} new since</span>}
         </p>
         <Button variant="outline" size="sm" onClick={refresh} isLoading={pending}>
           {!pending && <RefreshCw />}

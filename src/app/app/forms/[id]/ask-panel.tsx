@@ -158,7 +158,7 @@ function AnswerView({ turnId, result }: { turnId: number; result: AskResult }) {
         type="button"
         onClick={() => focus(n)}
         aria-label={`Show response ${n}`}
-        className="ml-1 inline-flex h-5 min-w-5 -translate-y-0.5 items-center justify-center rounded-sm bg-highlight px-1 align-middle text-[11px] font-semibold text-foreground hover:ring-2 hover:ring-foreground/30"
+        className="ml-1 inline-flex h-5 min-w-5 -translate-y-0.5 items-center justify-center rounded-sm bg-highlight px-1 align-middle text-[11px] font-semibold text-highlight-foreground hover:ring-2 hover:ring-foreground/30"
       >
         {n}
       </button>
@@ -234,7 +234,7 @@ function CitationCard({ id, citation, active }: { id: string; citation: Citation
   return (
     <li id={id} className={cn("scroll-mt-24 rounded-xl border bg-card p-4 transition-shadow", active && "ring-2 ring-foreground")}>
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <span className="flex h-5 min-w-5 items-center justify-center rounded-sm bg-highlight px-1 font-semibold text-foreground">{citation.n}</span>
+        <span className="flex h-5 min-w-5 items-center justify-center rounded-sm bg-highlight px-1 font-semibold text-highlight-foreground">{citation.n}</span>
         <time dateTime={citation.submittedAt}>{new Date(citation.submittedAt).toLocaleDateString()}</time>
       </div>
       <dl className="mt-3 space-y-2">

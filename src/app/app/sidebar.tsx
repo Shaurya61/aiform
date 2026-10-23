@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { useEffect, useState } from "react";
 import { Wordmark } from "@/components/brand";
+import { ThemeToggle } from "@/components/theme";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import type { SidebarData } from "@/lib/data/forms";
@@ -95,6 +96,7 @@ function SidebarContent({ user, data, onNavigate }: { user: User; data: SidebarD
 
       <div className="space-y-3">
         <UsageMeter data={data} />
+        <ThemeToggle className="w-full" />
         <AccountCard user={user} />
       </div>
     </div>

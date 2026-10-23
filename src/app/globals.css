@@ -25,7 +25,36 @@
     --input: 222 12% 85%;
     --ring: 222 16% 12%;
     --highlight: 51 94% 73%;
+    /* Text on highlighter yellow stays ink in both themes. */
+    --highlight-foreground: 222 16% 12%;
     --radius: 0.625rem;
+    color-scheme: light;
+  }
+
+  /* Dark: deep ink paper, soft light text, the same highlighter (slightly richer). */
+  .dark {
+    --background: 225 14% 8%;
+    --foreground: 220 14% 93%;
+    --card: 225 12% 11%;
+    --card-foreground: 220 14% 93%;
+    --popover: 225 12% 11%;
+    --popover-foreground: 220 14% 93%;
+    --primary: 220 14% 93%;
+    --primary-foreground: 225 14% 8%;
+    --secondary: 225 10% 16%;
+    --secondary-foreground: 220 14% 93%;
+    --muted: 225 10% 16%;
+    --muted-foreground: 220 8% 63%;
+    --accent: 225 10% 16%;
+    --accent-foreground: 220 14% 93%;
+    --destructive: 0 72% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 225 9% 19%;
+    --input: 225 8% 26%;
+    --ring: 220 14% 93%;
+    --highlight: 50 92% 64%;
+    --highlight-foreground: 222 16% 12%;
+    color-scheme: dark;
   }
 }
 
@@ -59,6 +88,7 @@
   /* Marker stroke behind cited customer text. Only used where the AI points at evidence. */
   .mark {
     background: linear-gradient(transparent 12%, hsl(var(--highlight)) 12%, hsl(var(--highlight)) 88%, transparent 88%);
+    color: hsl(var(--highlight-foreground));
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
     background-repeat: no-repeat;

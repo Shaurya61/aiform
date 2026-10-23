@@ -119,6 +119,7 @@ Gemini with a JSON schema restricted to the field registry's types and theme pre
 - Validate input with zod at the boundary (actions/routes); validate route params with `isUuid()` before querying.
 - Ownership checks belong in `lib/data/*`, not only in pages.
 - Dates/relative times on client components go through `components/local-time.tsx`.
+- Light/dark: tokens in `globals.css` (`:root` and `.dark`), toggled by `components/theme.tsx` (Light/Dark/System, stored in localStorage, applied before paint by an inline script). Use tokens (`bg-card`, `text-foreground`, …), never raw colors; text on yellow uses `text-highlight-foreground`. Public forms ignore the app theme and use the owner's form theme.
 - Design system: CSS variables in `globals.css` (ink/paper/highlighter yellow), Schibsted Grotesk for UI, Source Serif 4 (`.voice`) only for respondents' words, `.mark` highlight reserved for cited evidence. Public forms use their own `--f-*` theme variables.
 - Commit per feature; run `npm run typecheck && npm run lint` before committing.
 

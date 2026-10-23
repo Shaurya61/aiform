@@ -81,7 +81,7 @@ function Stats({ data, live }: { data: Dashboard; live: number }) {
         delta === null ? (
           <span>{thisWeek > 0 ? "First week of responses" : "No responses yet"}</span>
         ) : (
-          <span className={cn("inline-flex items-center gap-0.5", delta >= 0 ? "text-emerald-700" : "text-red-700")}>
+          <span className={cn("inline-flex items-center gap-0.5", delta >= 0 ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400")}>
             {delta >= 0 ? <ArrowUpRight className="size-3.5" /> : <ArrowDownRight className="size-3.5" />}
             {Math.abs(delta)}% vs last week
           </span>

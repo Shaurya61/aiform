@@ -60,14 +60,14 @@ function AIPrompt({ onDone }: { onDone: (f: FormInput) => void }) {
   }
 
   return (
-    <section id="ai" aria-labelledby="ai-heading" className="relative scroll-mt-8 overflow-hidden rounded-2xl bg-foreground p-6 text-background sm:p-8">
+    <section id="ai" aria-labelledby="ai-heading" className="relative scroll-mt-8 overflow-hidden rounded-2xl bg-foreground p-6 text-background dark:border dark:border-highlight/30 dark:bg-card dark:text-foreground sm:p-8">
       <div className="flex items-center gap-2">
         <Sparkles className="size-4 text-highlight" aria-hidden />
         <h2 id="ai-heading" className="font-semibold">
           Create with AI
         </h2>
       </div>
-      <p className="mt-1 text-background/70">Describe the form you need. You’ll get questions, answer types, pages and a theme to edit.</p>
+      <p className="mt-1 text-background/70 dark:text-foreground/70">Describe the form you need. You’ll get questions, answer types, pages and a theme to edit.</p>
       <form
         className="mt-5"
         onSubmit={(e) => {
@@ -119,7 +119,7 @@ function AIPrompt({ onDone }: { onDone: (f: FormInput) => void }) {
               setPrompt(ex);
               run(ex);
             }}
-            className="rounded-full border border-background/20 px-3 py-1 text-sm text-background/80 transition-colors hover:border-background/50 hover:text-background disabled:opacity-50"
+            className="rounded-full border border-background/20 px-3 py-1 text-sm text-background/80 transition-colors hover:border-background/50 hover:text-background disabled:opacity-50 dark:border-foreground/20 dark:text-foreground/80 dark:hover:border-foreground/50 dark:hover:text-foreground"
           >
             {ex}
           </button>
