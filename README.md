@@ -1,36 +1,46 @@
-This is a [Next.js](https://nextjs.org/) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# Sayso
 
-## Getting Started
+Feedback forms with an AI analyst built in. Build a form (or describe it and let AI draft it), share the link, then ask questions about the responses and get answers backed by the exact customer quotes they came from.
 
-First, run the development server:
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for how everything fits together, what was built, and what's next.
+
+## Stack
+
+- **Next.js 14** (App Router, server components, server actions), TypeScript, Tailwind
+- **Postgres on Neon** with **pgvector** (embeddings) and full-text search, via **Drizzle ORM**
+- **NextAuth** (email/password with email verification, Google, GitHub)
+- **Gemini** REST API (`gemini-2.5-flash` for generation, `gemini-embedding-001` at 768 dims)
+- **Nodemailer** over SMTP for verification and reset codes
+
+## Getting started
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env      # then fill in the values (see below)
+npm run db:migrate        # apply migrations in drizzle/ to your database
+npm run dev               # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### Environment variables
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Variable | Required | What it's for |
+|---|---|---|
+| `DATABASE_URL` | yes | Neon Postgres connection string (pooled) |
+| `NEXTAUTH_SECRET` | yes | Signs sessions and hashes email codes (`openssl rand -base64 32`) |
+| `NEXTAUTH_URL`, `NEXT_PUBLIC_APP_URL` | yes | Public base URL (used for auth redirects and share links) |
+| `GEMINI_API_KEY` | for AI | Create with AI, Ask AI, Insights, embeddings |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | prod | Sending codes. In dev, leave `SMTP_HOST` empty and codes print in the `npm run dev` terminal |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | optional | "Continue with Google" appears when set |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | optional | "Continue with GitHub" appears when set |
 
-This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
+## Scripts
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js/) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/deployment) for more details.
+| Command | Does |
+|---|---|
+| `npm run dev` | Dev server |
+| `npm run build` / `npm start` | Production build / serve |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run lint` | ESLint |
+| `npm run db:generate` | Create a migration from changes in `src/lib/db/schema.ts` |
+| `npm run db:migrate` | Apply pending migrations |
+| `npm run db:studio` | Browse the database in Drizzle Studio |
