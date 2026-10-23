@@ -34,8 +34,27 @@ export const users = pgTable("users", {
   image: text("image"),
   // Null for accounts that only sign in with Google.
   passwordHash: text("password_hash"),
+  // Set once the user proves they own the address (email code or Google).
+  emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
   createdAt: createdAt(),
 });
+
+export const codePurpose = pgEnum("code_purpose", ["verify_email", "reset_password"]);
+
+// One-time email codes. Only a hash is stored; one live code per email and purpose.
+export const emailCodes = pgTable(
+  "email_codes",
+  {
+    id: id(),
+    email: text("email").notNull(),
+    purpose: codePurpose("purpose").notNull(),
+    codeHash: text("code_hash").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("email_codes_email_purpose_idx").on(t.email, t.purpose)],
+);
 
 export const forms = pgTable(
   "forms",

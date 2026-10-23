@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signIn } from "next-auth/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { OtpInput } from "@/components/ui/otp-input";
 
 function GoogleIcon() {
   return (
@@ -29,6 +30,16 @@ export function AuthForm({ mode, google }: { mode: "login" | "signup"; google: b
   const callbackUrl = safeCallback(useSearchParams().get("callbackUrl"));
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  // Set when the email still needs confirming; the password stays in memory to sign in afterwards.
+  const [verifying, setVerifying] = useState<{ email: string; password: string } | null>(null);
+
+  async function finishSignIn(email: string, password: string) {
+    const res = await signIn("credentials", { email, password, redirect: false });
+    if (res?.error) return res.error;
+    router.push(callbackUrl);
+    router.refresh();
+    return null;
+  }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -47,19 +58,30 @@ export function AuthForm({ mode, google }: { mode: "login" | "signup"; google: b
         setPending(false);
         return;
       }
-    }
-
-    const res = await signIn("credentials", { email: data.email, password: data.password, redirect: false });
-    if (res?.error) {
-      setError("That email and password don’t match an account.");
+      setVerifying({ email: data.email.trim().toLowerCase(), password: data.password });
       setPending(false);
       return;
     }
-    router.push(callbackUrl);
-    router.refresh();
+
+    const failure = await finishSignIn(data.email, data.password);
+    if (failure === "EMAIL_NOT_VERIFIED") {
+      await fetch("/api/auth/send-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: data.email, purpose: "verify_email" }),
+      });
+      setVerifying({ email: data.email.trim().toLowerCase(), password: data.password });
+    } else if (failure) {
+      setError("That email and password don’t match an account.");
+    }
+    setPending(false);
   }
 
   const isSignup = mode === "signup";
+
+  if (verifying) {
+    return <VerifyEmail email={verifying.email} onBack={() => setVerifying(null)} onVerified={() => finishSignIn(verifying.email, verifying.password)} />;
+  }
 
   return (
     <div>
@@ -102,7 +124,14 @@ export function AuthForm({ mode, google }: { mode: "login" | "signup"; google: b
           <Input id="email" name="email" type="email" autoComplete="email" required />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="password">Password</Label>
+          <div className="flex items-baseline justify-between">
+            <Label htmlFor="password">Password</Label>
+            {!isSignup && (
+              <Link href="/forgot-password" className="rounded-sm text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+                Forgot password?
+              </Link>
+            )}
+          </div>
           <Input
             id="password"
             name="password"
@@ -136,6 +165,105 @@ export function AuthForm({ mode, google }: { mode: "login" | "signup"; google: b
           {isSignup ? "Log in" : "Create an account"}
         </Link>
       </p>
+    </div>
+  );
+}
+
+function VerifyEmail({ email, onBack, onVerified }: { email: string; onBack: () => void; onVerified: () => Promise<string | null> }) {
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [cooldown, setCooldown] = useState(60);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
+
+  async function verify(value = code) {
+    if (value.length !== 6 || pending) return;
+    setPending(true);
+    setError(null);
+    const res = await fetch("/api/auth/verify-email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, code: value }),
+    });
+    if (!res.ok) {
+      setError((await res.json().catch(() => ({}))).message ?? "Couldn’t verify the code. Try again.");
+      setCode("");
+      setPending(false);
+      return;
+    }
+    const failure = await onVerified();
+    if (failure) {
+      setError("Your email is confirmed. Log in to continue.");
+      setPending(false);
+    }
+  }
+
+  async function resend() {
+    setError(null);
+    setNotice(null);
+    const res = await fetch("/api/auth/send-code", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, purpose: "verify_email" }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (res.status === 429) {
+      setCooldown(body.retryAfter ?? 60);
+      return;
+    }
+    setNotice("New code sent.");
+    setCode("");
+    setCooldown(60);
+  }
+
+  return (
+    <div>
+      <h1 className="text-2xl font-semibold">Check your email</h1>
+      <p className="mt-2 text-muted-foreground">
+        We sent a 6-digit code to <span className="font-medium text-foreground">{email}</span>. Enter it to confirm your account.
+      </p>
+      <form
+        className="mt-8 space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          verify();
+        }}
+      >
+        <OtpInput value={code} onChange={setCode} onComplete={verify} invalid={Boolean(error)} disabled={pending} />
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        {notice && !error && (
+          <p role="status" className="text-sm text-emerald-700">
+            {notice}
+          </p>
+        )}
+        <Button type="submit" size="lg" className="w-full" isLoading={pending} disabled={code.length !== 6}>
+          Confirm email
+        </Button>
+      </form>
+      <div className="mt-6 flex items-center justify-between text-sm">
+        <button type="button" onClick={onBack} className="rounded-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+          Use a different email
+        </button>
+        <button
+          type="button"
+          onClick={resend}
+          disabled={cooldown > 0}
+          className="rounded-sm font-medium underline-offset-4 hover:underline disabled:font-normal disabled:text-muted-foreground disabled:no-underline"
+        >
+          {cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
+        </button>
+      </div>
+      <p className="mt-6 text-xs text-muted-foreground">Can’t find it? Check your spam folder. The code expires in 10 minutes.</p>
     </div>
   );
 }

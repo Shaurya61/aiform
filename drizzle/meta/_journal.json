@@ -43,6 +43,13 @@
       "when": 1792785641458,
       "tag": "0005_ask_history",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1792788658020,
+      "tag": "0006_email_verification",
+      "breakpoints": true
     }
   ]
 }

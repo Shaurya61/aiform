@@ -1,5 +1,5 @@
 import bcrypt from "bcryptjs";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { getServerSession, type AuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
@@ -30,6 +30,8 @@ export const authOptions: AuthOptions = {
         // Same response for unknown email and wrong password.
         if (!user?.passwordHash) return null;
         if (!(await bcrypt.compare(parsed.data.password, user.passwordHash))) return null;
+        // Correct password but unconfirmed email: the login screen switches to the code step.
+        if (!user.emailVerifiedAt) throw new Error("EMAIL_NOT_VERIFIED");
 
         return { id: user.id, email: user.email, name: user.name, image: user.image };
       },
@@ -41,10 +43,11 @@ export const authOptions: AuthOptions = {
       if (!profile?.email || !(profile as { email_verified?: boolean }).email_verified) return false;
 
       // Links to an existing email/password account with the same verified email.
+      // Google has verified the address, so this also verifies a pending email/password signup.
       await db
         .insert(schema.users)
-        .values({ email: profile.email.toLowerCase(), name: profile.name, image: (profile as { picture?: string }).picture })
-        .onConflictDoNothing({ target: schema.users.email });
+        .values({ email: profile.email.toLowerCase(), name: profile.name, image: (profile as { picture?: string }).picture, emailVerifiedAt: new Date() })
+        .onConflictDoUpdate({ target: schema.users.email, set: { emailVerifiedAt: sql`coalesce(${schema.users.emailVerifiedAt}, now())` } });
       return true;
     },
     async jwt({ token, user, account }) {

@@ -26,3 +26,14 @@ export const formSchema = z
   .refine((f) => f.fields.some((x) => isInput(x.type)), { message: "Add at least one question", path: ["fields"] });
 
 export type FormInput = z.infer<typeof formSchema> & { fields: FieldInput[] };
+
+export const emailOnlySchema = z.object({ email });
+
+export const codeSchema = z.object({
+  email,
+  code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code"),
+});
+
+export const resetPasswordSchema = codeSchema.extend({
+  password: z.string().min(8, "Use at least 8 characters").max(200),
+});
