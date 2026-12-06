@@ -6,7 +6,9 @@ import { themeVars, type FormSettings, type Theme } from "@/lib/forms/design";
 import { AnswerError, isInput, parseAnswer, type AnswerValue, type Field } from "@/lib/forms/fields";
 import { site } from "@/lib/site";
 import { cn } from "@/lib/utils";
+import { BackgroundImage, BrandBar, Cover } from "./brand-bar";
 import { FieldInput } from "./field-input";
+import { fetchFollowUp, FollowUpStep, type FollowUpQuestion } from "./follow-up";
 
 export type RenderableForm = {
   title: string;
@@ -56,6 +58,7 @@ export function FormRenderer({ form, slug, mode, focusFieldId }: Props) {
   const [answers, setAnswers] = useState<Answers>({});
   const [errors, setErrors] = useState<Errors>({});
   const [done, setDone] = useState(false);
+  const [followUp, setFollowUp] = useState<{ token: string; question: FollowUpQuestion } | null>(null);
   const [pending, setPending] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const { theme, settings } = form;
@@ -90,6 +93,12 @@ export function FormRenderer({ form, slug, mode, focusFieldId }: Props) {
         body: JSON.stringify({ answers, website: (document.getElementById("f-website") as HTMLInputElement | null)?.value }),
       });
       if (res.ok) {
+        const { followUpToken: token } = await res.json().catch(() => ({}));
+        if (token) {
+          // Optional extra: if it's slow or fails, go straight to the thank-you screen.
+          const question = await fetchFollowUp(slug, token, { timeoutMs: 8000 }).catch(() => null);
+          if (question) setFollowUp({ token, question });
+        }
         setDone(true);
         return null;
       }
@@ -119,17 +128,40 @@ export function FormRenderer({ form, slug, mode, focusFieldId }: Props) {
       // Focusable in preview so clicking it scopes the keyboard shortcuts.
       tabIndex={preview ? -1 : undefined}
       style={themeVars(theme)}
+      data-align={theme.align}
+      data-container={theme.container}
+      data-input={theme.inputStyle}
+      data-button-width={theme.buttonWidth}
       className={cn(
-        "relative flex flex-col bg-[var(--f-bg)] outline-none font-[family-name:var(--f-font)] text-[var(--f-fg)]",
+        "group/form relative isolate flex flex-col bg-[var(--f-bg)] outline-none font-[family-name:var(--f-font)] text-[var(--f-fg)]",
         mode === "live" ? "min-h-screen" : "min-h-full",
       )}
     >
+      <BackgroundImage key={theme.backgroundUrl} theme={theme} />
+
       {/* Honeypot: hidden from people and assistive tech, often filled by bots. */}
       <div aria-hidden className="absolute -left-[9999px] h-px w-px overflow-hidden">
         <input id="f-website" name="website" tabIndex={-1} autoComplete="off" />
       </div>
 
-      {done ? (
+      {done && followUp ? (
+        <>
+          <BrandBar theme={theme} />
+          <div className="flex flex-1 items-center">
+            <div
+              key={followUp.question.index}
+              className={cn(column, card, centered, "px-5 py-14 animate-in fade-in slide-in-from-bottom-3 duration-300 sm:px-8")}
+            >
+              <FollowUpStep
+                slug={slug}
+                token={followUp.token}
+                question={followUp.question}
+                onNext={(question) => setFollowUp(question && { ...followUp, question })}
+              />
+            </div>
+          </div>
+        </>
+      ) : done ? (
         <Ending settings={settings} preview={mode === "preview"} onRestart={restart} theme={theme} />
       ) : settings.layout === "focus" ? (
         <FocusLayout
@@ -187,19 +219,23 @@ type LayoutProps = {
   focusFieldId?: string | null;
 };
 
+// Every screen's content column. The zoom is the theme's text size.
+const column = "mx-auto w-full max-w-[min(var(--f-width),100%)] [zoom:var(--f-zoom)]";
+const card =
+  "group-data-[container=card]/form:my-8 group-data-[container=card]/form:max-w-[min(var(--f-width),calc(100%-2rem))] group-data-[container=card]/form:rounded-[var(--f-radius-box)] group-data-[container=card]/form:border group-data-[container=card]/form:border-[var(--f-border)] group-data-[container=card]/form:bg-[var(--f-surface)] group-data-[container=card]/form:shadow-[0_12px_40px_-20px_rgb(0_0_0/0.25)]";
+const centered = "group-data-[align=center]/form:text-center";
+const centeredRow = "group-data-[align=center]/form:justify-center";
+const heading = "font-[family-name:var(--f-heading)]";
+
 function Header({ form, compact }: { form: RenderableForm; compact?: boolean }) {
   const { theme } = form;
   return (
-    <header>
-      {theme.coverUrl && (
+    <header className={centered}>
+      {theme.coverUrl && theme.coverStyle === "inline" && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={theme.coverUrl} alt="" className={cn("w-full rounded-[var(--f-radius-box)] object-cover", compact ? "mb-6 h-32" : "mb-8 h-40 sm:h-52")} />
       )}
-      {theme.logoUrl && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={theme.logoUrl} alt="" className="mb-6 h-10 w-auto max-w-[10rem] object-contain" />
-      )}
-      <h1 className={cn("font-semibold tracking-tight", compact ? "text-2xl" : "text-3xl")}>
+      <h1 className={cn(heading, "font-semibold tracking-tight", compact ? "text-2xl" : "text-3xl")}>
         {form.title || <span className="text-[var(--f-muted)]">Your form title</span>}
       </h1>
       {form.description && <p className="mt-3 whitespace-pre-line text-lg leading-relaxed text-[var(--f-muted)]">{form.description}</p>}
@@ -220,7 +256,7 @@ function PrimaryButton({ children, pending, onClick, type = "button", className 
       onClick={onClick}
       disabled={pending}
       className={cn(
-        "inline-flex h-12 items-center justify-center gap-2 rounded-[var(--f-radius)] bg-[var(--f-accent)] px-6 font-semibold text-[var(--f-on-accent)] transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--f-accent-soft)] disabled:opacity-60",
+        "inline-flex h-12 items-center justify-center gap-2 rounded-[var(--f-radius)] border border-[var(--f-btn-border)] bg-[var(--f-btn-bg)] px-6 font-semibold text-[var(--f-btn-fg)] transition-opacity hover:opacity-90 group-data-[button-width=full]/form:w-full focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--f-accent-soft)] disabled:opacity-60",
         className,
       )}
     >
@@ -250,7 +286,7 @@ function FieldBlock({ field, index, answers, errors, setAnswer, large, onEnter }
   const error = errors[field.id];
   return (
     <fieldset id={`f-${field.id}`} aria-describedby={error ? `f-${field.id}-error` : undefined} className="min-w-0 scroll-mt-24">
-      <legend id={labelId} className={cn("font-semibold", large ? "text-2xl leading-snug" : "text-lg")}>
+      <legend id={labelId} className={cn("w-full font-semibold", large ? "text-2xl leading-snug" : "text-lg")}>
         {index !== undefined && <span className="mr-2 text-[var(--f-muted)]">{index}.</span>}
         {field.label || <span className="text-[var(--f-muted)]">Your question</span>}
         {field.required && (
@@ -260,7 +296,7 @@ function FieldBlock({ field, index, answers, errors, setAnswer, large, onEnter }
         )}
       </legend>
       {field.description && <p className="mt-1.5 whitespace-pre-line text-[var(--f-muted)]">{field.description}</p>}
-      <div className={large ? "mt-6" : "mt-3"}>
+      <div className={cn("text-left", large ? "mt-6" : "mt-3")}>
         <FieldInput
           field={field}
           value={answers[field.id]}
@@ -333,8 +369,10 @@ function ClassicLayout({ form, answers, errors, setAnswer, setErrors, submit, pe
           <Progress value={(page + 1) / pages.length} />
         </div>
       )}
+      {page === 0 && <Cover theme={form.theme} />}
+      <BrandBar theme={form.theme} />
       <form
-        className="mx-auto w-full max-w-2xl px-5 py-12 sm:px-8 sm:py-16"
+        className={cn(column, card, "px-5 py-12 sm:px-8 sm:py-16", form.theme.logoUrl && "pt-8 sm:pt-10")}
         onSubmit={(e) => {
           e.preventDefault();
           next();
@@ -344,16 +382,16 @@ function ClassicLayout({ form, answers, errors, setAnswer, setErrors, submit, pe
         {page === 0 ? (
           <Header form={form} />
         ) : (
-          <header key={page} className="animate-in fade-in duration-300">
+          <header key={page} className="group-data-[align=center]/form:text-center animate-in fade-in duration-300">
             <p className="text-sm text-[var(--f-muted)]">
               Page {page + 1} of {pages.length}
             </p>
-            <h2 className="mt-2 text-2xl font-semibold tracking-tight">{current.section?.label || `Page ${page + 1}`}</h2>
+            <h2 className={cn(heading, "mt-2 text-2xl font-semibold tracking-tight")}>{current.section?.label || `Page ${page + 1}`}</h2>
             {current.section?.description && <p className="mt-2 whitespace-pre-line text-[var(--f-muted)]">{current.section.description}</p>}
           </header>
         )}
 
-        <div key={`p${page}`} className="mt-10 space-y-10 animate-in fade-in duration-300">
+        <div key={`p${page}`} className="mt-10 flex flex-col gap-[var(--f-gap)] animate-in fade-in duration-300">
           {current.fields.map((f) => (
             <FieldBlock key={f.id} field={f} index={numbers.get(f.id)} answers={answers} errors={errors} setAnswer={setAnswer} />
           ))}
@@ -365,7 +403,7 @@ function ClassicLayout({ form, answers, errors, setAnswer, setErrors, submit, pe
           </p>
         )}
 
-        <div className="mt-12 flex items-center gap-3">
+        <div className={cn("mt-12 flex items-center gap-3", centeredRow)}>
           {page > 0 && (
             <button
               type="button"
@@ -387,7 +425,9 @@ function ClassicLayout({ form, answers, errors, setAnswer, setErrors, submit, pe
 function FocusLayout({ form, answers, errors, setAnswer, setErrors, submit, pending, formError, preview, rootRef, focusFieldId }: LayoutProps) {
   // Step 0 is the welcome screen; then one step per field (sections become interstitials).
   const steps = form.fields;
-  const [step, setStep] = useState(0);
+  const [rawStep, setStep] = useState(0);
+  // Questions can disappear while previewing; never point past the last one.
+  const step = Math.min(rawStep, steps.length);
   const field = step > 0 ? steps[step - 1] : undefined;
   const isLast = step === steps.length;
   const inputCount = steps.filter((f) => isInput(f.type)).length;
@@ -471,21 +511,23 @@ function FocusLayout({ form, answers, errors, setAnswer, setErrors, submit, pend
   return (
     <div className="flex flex-1 flex-col">
       {form.settings.showProgress && step > 0 && <Progress value={progress} />}
+      {step === 0 && <Cover theme={form.theme} />}
+      <BrandBar theme={form.theme} />
       <div className="flex flex-1 items-center">
-        <div key={step} ref={stepRef} className="mx-auto w-full max-w-2xl px-5 py-14 animate-in fade-in slide-in-from-bottom-3 duration-300 sm:px-8">
+        <div key={step} ref={stepRef} className={cn(column, card, centered, "px-5 py-14 animate-in fade-in slide-in-from-bottom-3 duration-300 sm:px-8")}>
           {step === 0 ? (
             <div>
               <Header form={form} />
               <PrimaryButton className="mt-10" onClick={next}>
                 Start
               </PrimaryButton>
-              <p className="mt-3 flex items-center gap-1.5 text-sm text-[var(--f-muted)]">
+              <p className={cn("mt-3 flex items-center gap-1.5 text-sm text-[var(--f-muted)]", centeredRow)}>
                 press <kbd className="font-semibold">Enter</kbd> <CornerDownLeft className="size-3.5" aria-hidden />
               </p>
             </div>
           ) : field && field.type === "section" ? (
             <div>
-              <h2 className="text-3xl font-semibold tracking-tight">{field.label || "Next section"}</h2>
+              <h2 className={cn(heading, "text-3xl font-semibold tracking-tight")}>{field.label || "Next section"}</h2>
               {field.description && <p className="mt-3 whitespace-pre-line text-lg text-[var(--f-muted)]">{field.description}</p>}
               <PrimaryButton className="mt-10" onClick={next}>
                 {isLast ? form.settings.submitLabel : "Continue"}
@@ -499,7 +541,7 @@ function FocusLayout({ form, answers, errors, setAnswer, setErrors, submit, pend
                   {formError}
                 </p>
               )}
-              <div className="mt-8 flex items-center gap-3">
+              <div className={cn("mt-8 flex items-center gap-3", centeredRow)}>
                 <PrimaryButton onClick={next} pending={pending}>
                   {isLast ? form.settings.submitLabel : "OK"}
                 </PrimaryButton>
@@ -541,30 +583,29 @@ function FocusLayout({ form, answers, errors, setAnswer, setErrors, submit, pend
 function Ending({ settings, preview, onRestart, theme }: { settings: FormSettings; preview: boolean; onRestart: () => void; theme: Theme }) {
   const { thankYou } = settings;
   return (
-    <div role="status" className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center px-5 py-16 animate-in fade-in duration-300 sm:px-8">
-      {theme.logoUrl && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={theme.logoUrl} alt="" className="mb-6 h-10 w-auto max-w-[10rem] object-contain" />
-      )}
-      <h1 className="text-3xl font-semibold tracking-tight">{thankYou.title}</h1>
-      {thankYou.message && <p className="mt-3 whitespace-pre-line text-lg text-[var(--f-muted)]">{thankYou.message}</p>}
-      <div className="mt-8 flex flex-wrap items-center gap-4">
-        {thankYou.buttonLabel && thankYou.buttonUrl && (
-          <a
-            href={thankYou.buttonUrl}
-            target="_top"
-            rel="noreferrer"
-            className="inline-flex h-12 items-center rounded-[var(--f-radius)] bg-[var(--f-accent)] px-6 font-semibold text-[var(--f-on-accent)] hover:opacity-90"
-          >
-            {thankYou.buttonLabel}
-          </a>
-        )}
-        {preview && (
-          <button type="button" onClick={onRestart} className="text-sm text-[var(--f-muted)] underline underline-offset-4 hover:text-[var(--f-fg)]">
-            Restart preview
-          </button>
-        )}
+    <>
+      <BrandBar theme={theme} />
+      <div role="status" className={cn(column, card, centered, "flex flex-1 flex-col justify-center px-5 py-16 animate-in fade-in duration-300 sm:px-8 group-data-[container=card]/form:my-auto group-data-[container=card]/form:flex-none")}>
+        <h1 className={cn(heading, "text-3xl font-semibold tracking-tight")}>{thankYou.title}</h1>
+        {thankYou.message && <p className="mt-3 whitespace-pre-line text-lg text-[var(--f-muted)]">{thankYou.message}</p>}
+        <div className={cn("mt-8 flex flex-wrap items-center gap-4", centeredRow)}>
+          {thankYou.buttonLabel && thankYou.buttonUrl && (
+            <a
+              href={thankYou.buttonUrl}
+              target="_top"
+              rel="noreferrer"
+              className="inline-flex h-12 items-center rounded-[var(--f-radius)] border border-[var(--f-btn-border)] bg-[var(--f-btn-bg)] px-6 font-semibold text-[var(--f-btn-fg)] hover:opacity-90"
+            >
+              {thankYou.buttonLabel}
+            </a>
+          )}
+          {preview && (
+            <button type="button" onClick={onRestart} className="text-sm text-[var(--f-muted)] underline underline-offset-4 hover:text-[var(--f-fg)]">
+              Restart preview
+            </button>
+          )}
+        </div>
       </div>
-    </div>
+    </>
   );
 }

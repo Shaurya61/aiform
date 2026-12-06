@@ -5,7 +5,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import type { FormSettings } from "@/lib/forms/design";
 import { cn } from "@/lib/utils";
-import { Row } from "./controls";
+import { Row, Segmented } from "./controls";
 
 function LayoutSketch({ kind }: { kind: "classic" | "focus" }) {
   return (
@@ -77,6 +77,23 @@ export function SettingsPanel({
             <Input id="submitLabel" value={settings.submitLabel} onChange={(e) => set({ submitLabel: e.target.value })} maxLength={40} className="max-w-xs" />
           </Row>
         </div>
+      </section>
+
+      <section>
+        <h2 className="text-lg font-semibold">AI follow-up questions</h2>
+        <p className="mb-4 mt-1 text-sm text-muted-foreground">
+          After someone submits, AI can ask about a vague long answer. “It’s confusing” gets “Which part?” People can skip it, and it only asks when it’s worth it. Not shown in the preview.
+        </p>
+        <Segmented
+          label="AI follow-up questions"
+          value={settings.followUps}
+          onChange={(followUps) => set({ followUps })}
+          options={[
+            { value: 0, label: "Off" },
+            { value: 1, label: "Up to 1" },
+            { value: 2, label: "Up to 2" },
+          ]}
+        />
       </section>
 
       <section className="space-y-5">

@@ -2,6 +2,7 @@ import { relations, sql } from "drizzle-orm";
 import type { FieldSettings, FieldType } from "@/lib/forms/fields";
 import type { FormSettings, Theme } from "@/lib/forms/design";
 import type { StoredInsights } from "@/lib/ai/insights-types";
+import type { FollowUp } from "@/lib/forms/follow-ups";
 import type { AskResult } from "@/lib/ai/ask-types";
 import {
   boolean,
@@ -11,6 +12,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -110,6 +112,10 @@ export const responses = pgTable(
     search: tsvector("search").generatedAlwaysAs(sql`to_tsvector('english', content)`),
     embedding: vector("embedding", { dimensions: EMBEDDING_DIMENSIONS }),
     embedStatus: embedStatus("embed_status").notNull().default("pending"),
+    // AI follow-up questions asked after submitting, with their answers.
+    followUps: jsonb("follow_ups").$type<FollowUp[]>().notNull().default([]),
+    // When the response was sorted into themes; null means it still needs to be.
+    taggedAt: timestamp("tagged_at", { withTimezone: true }),
     submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -137,6 +143,39 @@ export const answers = pgTable(
   (t) => [uniqueIndex("answers_response_question_idx").on(t.responseId, t.questionId)],
 );
 
+// Recurring topics the AI found in a form's responses.
+export const themes = pgTable(
+  "themes",
+  {
+    id: id(),
+    formId: uuid("form_id")
+      .notNull()
+      .references(() => forms.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    detail: text("detail").notNull().default(""),
+    position: integer("position").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("themes_form_idx").on(t.formId, t.position)],
+);
+
+// Which responses mention which themes. Theme numbers are counted from here.
+export const responseThemes = pgTable(
+  "response_themes",
+  {
+    responseId: uuid("response_id")
+      .notNull()
+      .references(() => responses.id, { onDelete: "cascade" }),
+    themeId: uuid("theme_id")
+      .notNull()
+      .references(() => themes.id, { onDelete: "cascade" }),
+    sentiment: text("sentiment").$type<"positive" | "negative" | "neutral">().notNull(),
+    // Exact excerpt showing the theme, or empty.
+    quote: text("quote").notNull().default(""),
+  },
+  (t) => [primaryKey({ columns: [t.responseId, t.themeId] }), index("response_themes_theme_idx").on(t.themeId)],
+);
+
 // Ask AI questions and answers, kept per form so people can revisit them.
 export const askHistory = pgTable(
   "ask_history",
@@ -153,6 +192,17 @@ export const askHistory = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("ask_history_form_idx").on(t.formId, t.createdAt)],
+);
+
+// Request counters for rate limiting (see lib/rate-limit.ts). Keys hold hashes, not emails or IPs.
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    key: text("key").primaryKey(),
+    count: integer("count").notNull(),
+    resetAt: timestamp("reset_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("rate_limits_reset_idx").on(t.resetAt)],
 );
 
 export const usersRelations = relations(users, ({ many }) => ({ forms: many(forms) }));

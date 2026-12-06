@@ -27,7 +27,7 @@ export function Segmented<T extends string | number>({
   label: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-md border bg-muted p-0.5">
+    <div role="radiogroup" aria-label={label} className="inline-flex max-w-full flex-wrap rounded-md border bg-muted p-0.5">
       {options.map((o) => (
         <button
           key={String(o.value)}
@@ -100,5 +100,31 @@ export function NumberInput({
       placeholder={placeholder}
       onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
     />
+  );
+}
+
+/** A color that can be left to the theme ("Auto", stored as an empty string). */
+export function OptionalColorField({ id, label, value, fallback, onChange }: { id: string; label: string; value: string; fallback: string; onChange: (v: string) => void }) {
+  if (value)
+    return (
+      <div className="space-y-1.5">
+        <ColorField id={id} label={label} value={value} onChange={onChange} />
+        <button type="button" onClick={() => onChange("")} className="rounded-sm text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground">
+          Back to automatic
+        </button>
+      </div>
+    );
+  return (
+    <Row label={label} htmlFor={id}>
+      <button
+        id={id}
+        type="button"
+        onClick={() => onChange(fallback)}
+        className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-card px-3 text-sm text-muted-foreground transition-colors hover:border-foreground/40"
+      >
+        Automatic
+        <span className="font-medium text-foreground">Customize</span>
+      </button>
+    </Row>
   );
 }

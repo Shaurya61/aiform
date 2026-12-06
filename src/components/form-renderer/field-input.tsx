@@ -10,13 +10,13 @@ import { cn } from "@/lib/utils";
  */
 
 export const ctl =
-  "w-full rounded-[var(--f-radius)] border border-[var(--f-border)] bg-[var(--f-surface)] px-3.5 text-[var(--f-fg)] placeholder:text-[var(--f-muted)] transition-colors focus:border-[var(--f-accent)] focus:outline-none focus:ring-4 focus:ring-[var(--f-accent-soft)] focus-visible:ring-offset-0 aria-[invalid=true]:border-red-500";
+  "w-full rounded-[var(--f-radius)] border border-[var(--f-control-border)] bg-[var(--f-control)] px-3.5 text-[var(--f-fg)] placeholder:text-[var(--f-muted)] transition-colors focus:border-[var(--f-accent)] focus:outline-none focus:ring-4 focus:ring-[var(--f-accent-soft)] focus-visible:ring-offset-0 aria-[invalid=true]:border-red-500 group-data-[input=underline]/form:rounded-none group-data-[input=underline]/form:border-x-0 group-data-[input=underline]/form:border-t-0 group-data-[input=underline]/form:border-b-2 group-data-[input=underline]/form:bg-transparent group-data-[input=underline]/form:px-0 group-data-[input=underline]/form:focus:ring-0";
 
 const optionBox = (selected: boolean, invalid: boolean) =>
   cn(
-    "flex w-full cursor-pointer items-center gap-3 rounded-[var(--f-radius)] border bg-[var(--f-surface)] px-4 py-3 text-left transition-colors",
+    "flex w-full cursor-pointer items-center gap-3 rounded-[var(--f-radius)] border bg-[var(--f-control)] px-4 py-3 text-left transition-colors",
     "hover:border-[var(--f-accent)] has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-[var(--f-accent-soft)]",
-    selected ? "border-[var(--f-accent)] bg-[var(--f-accent-soft)]" : "border-[var(--f-border)]",
+    selected ? "border-[var(--f-accent)] bg-[var(--f-accent-soft)]" : "border-[var(--f-control-border)]",
     invalid && !selected && "border-red-500",
   );
 
@@ -100,7 +100,7 @@ export function FieldInput({ field, value, onChange, invalid, labelId, large, on
           placeholder={field.settings.placeholder}
           maxLength={field.settings.maxLength}
           rows={large ? 4 : 5}
-          className={cn(ctl, "py-3", large ? "text-lg" : "text-base")}
+          className={cn(ctl, "rounded-[min(var(--f-radius),1.25rem)] py-3", large ? "text-lg" : "text-base")}
         />
       );
 
@@ -287,7 +287,7 @@ function NumberRow({
               "has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-[var(--f-accent-soft)]",
               selected
                 ? "border-[var(--f-accent)] bg-[var(--f-accent)] text-[var(--f-on-accent)]"
-                : "border-[var(--f-border)] bg-[var(--f-surface)] hover:border-[var(--f-accent)]",
+                : "border-[var(--f-control-border)] bg-[var(--f-control)] hover:border-[var(--f-accent)]",
               invalid && !selected && "border-red-500",
             )}
           >

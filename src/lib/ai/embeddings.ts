@@ -23,15 +23,15 @@ export async function embedPending(formId: string, limit = 200) {
       withText.map((r) => r.content),
       "RETRIEVAL_DOCUMENT",
     );
-    // One statement for the whole batch.
+    // One statement for the whole batch. Skips a response whose text changed meanwhile (a follow-up answer).
     const values = sql.join(
-      withText.map((r, i) => sql`(${r.id}::uuid, ${JSON.stringify(vectors[i])}::vector)`),
+      withText.map((r, i) => sql`(${r.id}::uuid, ${JSON.stringify(vectors[i])}::vector, md5(${r.content}))`),
       sql`, `,
     );
     await db.execute(sql`
       UPDATE responses AS r SET embedding = v.embedding, embed_status = 'done'
-      FROM (VALUES ${values}) AS v(id, embedding)
-      WHERE r.id = v.id
+      FROM (VALUES ${values}) AS v(id, embedding, hash)
+      WHERE r.id = v.id AND md5(r.content) = v.hash
     `);
     return withText.length;
   } catch (error) {

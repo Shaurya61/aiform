@@ -1,10 +1,10 @@
 import "server-only";
-import { and, count, desc, eq, lt, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { AnswerError, answerToText, isInput, parseAnswer, type AnswerValue } from "@/lib/forms/fields";
 import { getPublishedForm, type Field } from "./forms";
 
-const { forms, responses, answers } = schema;
+const { forms, responses, answers, responseThemes } = schema;
 
 export class SubmissionError extends Error {
   constructor(
@@ -44,6 +44,9 @@ export async function submitResponse(slug: string, raw: Record<string, unknown>)
   }
   if (values.size === 0) throw new SubmissionError("Answer at least one question");
 
+  // Follow-ups dig into open answers, so there has to be one.
+  const canFollowUp = form.settings.followUps > 0 && form.fields.some((f) => f.type === "long_text" && values.has(f.id));
+
   return db.transaction(async (tx) => {
     const [response] = await tx
       .insert(responses)
@@ -52,7 +55,7 @@ export async function submitResponse(slug: string, raw: Record<string, unknown>)
     await tx
       .insert(answers)
       .values([...values].map(([questionId, value]) => ({ responseId: response.id, questionId, value })));
-    return response;
+    return { ...response, canFollowUp };
   });
 }
 
@@ -67,16 +70,20 @@ async function owns(ownerId: string, formId: string) {
 }
 
 /**
- * One page of responses, newest first, optionally filtered by a full-text search.
+ * One page of responses, newest first, optionally filtered by a full-text search and a theme.
  * Returns nothing if the form isn't owned by `ownerId`.
  */
-export async function listResponsesPage(ownerId: string, formId: string, { page = 1, q = "" }: { page?: number; q?: string }) {
+export async function listResponsesPage(ownerId: string, formId: string, { page = 1, q = "", themeId }: { page?: number; q?: string; themeId?: string }) {
   if (!(await owns(ownerId, formId))) return { rows: [], total: 0, page: 1, pages: 1 };
 
   const query = q.trim().slice(0, 200);
-  const where = query
-    ? and(eq(responses.formId, formId), sql`${responses.search} @@ websearch_to_tsquery('english', ${query})`)
-    : eq(responses.formId, formId);
+  const where = and(
+    eq(responses.formId, formId),
+    query ? sql`${responses.search} @@ websearch_to_tsquery('english', ${query})` : undefined,
+    themeId
+      ? inArray(responses.id, db.select({ id: responseThemes.responseId }).from(responseThemes).where(eq(responseThemes.themeId, themeId)))
+      : undefined,
+  );
 
   const [{ n: total }] = await db.select({ n: count() }).from(responses).where(where);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -84,7 +91,7 @@ export async function listResponsesPage(ownerId: string, formId: string, { page 
 
   const rows = await db.query.responses.findMany({
     where,
-    columns: { id: true, submittedAt: true },
+    columns: { id: true, submittedAt: true, followUps: true },
     with: { answers: { columns: { questionId: true, value: true } } },
     orderBy: [desc(responses.submittedAt), desc(responses.id)],
     limit: PAGE_SIZE,
@@ -110,7 +117,7 @@ export async function* iterateResponses(formId: string, batchSize = 2000): Async
             or(lt(responses.submittedAt, c.submittedAt), and(eq(responses.submittedAt, c.submittedAt), lt(responses.id, c.id))),
           )
         : eq(responses.formId, formId),
-      columns: { id: true, submittedAt: true },
+      columns: { id: true, submittedAt: true, followUps: true },
       with: { answers: { columns: { questionId: true, value: true } } },
       orderBy: [desc(responses.submittedAt), desc(responses.id)],
       limit: batchSize,
@@ -127,4 +134,13 @@ export async function* iterateResponses(formId: string, batchSize = 2000): Async
 export async function countResponses(formId: string) {
   const [{ n }] = await db.select({ n: count() }).from(responses).where(eq(responses.formId, formId));
   return n;
+}
+
+/** Whether anyone has answered an AI follow-up. Caller must have checked ownership. */
+export async function hasFollowUps(formId: string) {
+  const row = await db.query.responses.findFirst({
+    where: and(eq(responses.formId, formId), sql`jsonb_array_length(${responses.followUps}) > 0`),
+    columns: { id: true },
+  });
+  return Boolean(row);
 }

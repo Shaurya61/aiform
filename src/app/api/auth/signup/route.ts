@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { issueCode } from "@/lib/codes";
 import { db, schema } from "@/lib/db";
+import { clientIp, tooMany } from "@/lib/rate-limit";
 import { signupSchema } from "@/lib/validators";
 
 /**
@@ -11,6 +12,9 @@ import { signupSchema } from "@/lib/validators";
  * signup can be retried; the account stays unusable until the code is entered.
  */
 export async function POST(request: Request) {
+  const limited = await tooMany([["signupIp", clientIp()]]);
+  if (limited) return limited;
+
   const parsed = signupSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ message: parsed.error.issues[0].message }, { status: 400 });

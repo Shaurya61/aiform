@@ -2,17 +2,19 @@
 
 import { Eye, Monitor, Smartphone, Sparkles } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { FIELD_ICONS } from "@/components/field-icons";
 import { FormRenderer } from "@/components/form-renderer/form-renderer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { isDark, type FormSettings, type Theme } from "@/lib/forms/design";
+import { applyEdit, type FormDraft, type FormEdit } from "@/lib/forms/ai-edit";
+import { CONTROL_RADII, isDark, type FormSettings, type Theme } from "@/lib/forms/design";
 import { defaultSettings, isInput, type Field, type FieldType } from "@/lib/forms/fields";
 import { cn } from "@/lib/utils";
 import type { FormInput } from "@/lib/validators";
 import { generateFormAction, saveForm } from "../actions";
+import { AIPanel } from "./builder/ai-panel";
 import { AddFieldButton } from "./builder/add-field";
 import { Row } from "./builder/controls";
 import { DesignPanel } from "./builder/design-panel";
@@ -170,14 +172,14 @@ function TemplatePicker({ onPick }: { onPick: (t: FormInput) => void }) {
                             <span className="block truncate text-[11px]">{f.label}</span>
                             <span
                               className="mt-1 block h-5 border bg-white/60"
-                              style={{ borderRadius: t.theme.radius === "full" ? 999 : t.theme.radius === "md" ? 5 : 0, borderColor: "currentColor", opacity: 0.35 }}
+                              style={{ borderRadius: CONTROL_RADII[t.theme.radius], borderColor: "currentColor", opacity: 0.35 }}
                             />
                           </span>
                         ))}
                       </span>
                       <span
                         className="mt-3 block h-5 w-16"
-                        style={{ background: t.theme.accent, borderRadius: t.theme.radius === "full" ? 999 : t.theme.radius === "md" ? 5 : 0 }}
+                        style={{ background: t.theme.accent, borderRadius: CONTROL_RADII[t.theme.radius] }}
                       />
                     </>
                   )}
@@ -236,6 +238,33 @@ function Editor({ formId, initial }: { formId: string | null; initial: FormInput
   const [pending, startTransition] = useTransition();
   const [action, setAction] = useState<"draft" | "publish" | null>(null);
   const isNew = formId === null;
+
+  // The AI answers seconds later, so its edits apply to whatever the draft is by then.
+  const draft = useMemo<FormDraft>(() => ({ title, description, fields, theme, settings }), [title, description, fields, theme, settings]);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+
+  function restore(d: FormDraft) {
+    draftRef.current = d;
+    setTitle(d.title);
+    setDescription(d.description);
+    setFields(d.fields);
+    setTheme(d.theme);
+    setSettings(d.settings);
+    setActiveKey((k) => (d.fields.some((f) => f.key === k) ? k : null));
+    setError(null);
+  }
+
+  function applyAI(edit: FormEdit) {
+    const before = draftRef.current;
+    const { next, changes, firstTouched, removedSaved } = applyEdit(before, edit, newKey);
+    if (changes.length) {
+      restore(next);
+      // Bring the changed question into view in the editor and the preview.
+      if (firstTouched) setActiveKey(firstTouched);
+    }
+    return { before, after: next, changes, removedSaved };
+  }
 
   const numbers = useMemo(() => {
     const map = new Map<string, number>();
@@ -365,9 +394,10 @@ function Editor({ formId, initial }: { formId: string | null; initial: FormInput
         </div>
       </div>
 
-      <div className="xl:grid xl:min-h-[calc(100vh-7.5rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-        {/* Editor column */}
-        <div className={cn("px-5 py-8 sm:px-8 md:px-10", showPreview && "hidden xl:block")}>
+      <div className="flex min-h-[calc(100vh-7.5rem)] flex-col xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+        {/* Editor column. Below xl the wrapper dissolves so the AI panel can sit under the preview too. */}
+        <div className="contents xl:flex xl:min-w-0 xl:flex-col">
+          <div className={cn("flex-1 px-5 py-8 sm:px-8 md:px-10", showPreview && "hidden xl:block")}>
           <div className="mx-auto max-w-2xl">
             {error && (
               <p role="alert" className="mb-6 rounded-md border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive">
@@ -438,6 +468,9 @@ function Editor({ formId, initial }: { formId: string | null; initial: FormInput
             {tab === "design" && <DesignPanel theme={theme} onChange={setTheme} errors={fieldError("theme")} />}
             {tab === "settings" && <SettingsPanel settings={settings} onChange={setSettings} errors={fieldError("settings")} />}
           </div>
+        </div>
+
+          <AIPanel draft={draft} onApply={applyAI} onUndo={restore} />
         </div>
 
         {/* Live preview */}

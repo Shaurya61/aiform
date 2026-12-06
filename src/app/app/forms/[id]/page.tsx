@@ -9,8 +9,10 @@ import { getOwnedForm } from "@/lib/data/forms";
 import { listAsks } from "@/lib/data/ask-history";
 import { getAggregates, npsFrom, numericStats, type FieldAggregate } from "@/lib/data/aggregates";
 import { countResponses, listResponsesPage, PAGE_SIZE, type ResponseRow } from "@/lib/data/responses";
+import { getThemeReport, getThemeTitle } from "@/lib/data/themes";
 import { FIELD_ICONS } from "@/components/field-icons";
 import { answerToText, isInput, type AnswerValue, type Field } from "@/lib/forms/fields";
+import { answeredFollowUps } from "@/lib/forms/follow-ups";
 import { publicFormUrl } from "@/lib/site";
 import { isUuid } from "@/lib/utils";
 import { StatusLabel } from "../../status-label";
@@ -19,6 +21,9 @@ import { DeleteFormButton, PublishControls } from "./controls";
 import { InsightsPanel } from "./insights-panel";
 
 export const metadata: Metadata = { title: "Responses" };
+
+// Insights actions wait on the AI.
+export const maxDuration = 60;
 
 const TABS = [
   { id: "summary", label: "Summary" },
@@ -33,7 +38,7 @@ export default async function FormPage({
   searchParams,
 }: {
   params: { id: string };
-  searchParams: { tab?: string; page?: string; q?: string };
+  searchParams: { tab?: string; page?: string; q?: string; theme?: string };
 }) {
   const tab: TabId = TABS.some((t) => t.id === searchParams.tab) ? (searchParams.tab as TabId) : "summary";
   const user = await requireUser();
@@ -94,7 +99,7 @@ export default async function FormPage({
       ) : tab === "summary" ? (
         <Summary fields={form.fields} formId={form.id} />
       ) : tab === "responses" ? (
-        <ResponsesList fields={form.fields} formId={form.id} ownerId={user.id} page={Number(searchParams.page) || 1} q={searchParams.q ?? ""} />
+        <ResponsesList fields={form.fields} formId={form.id} ownerId={user.id} page={Number(searchParams.page) || 1} q={searchParams.q ?? ""} themeId={searchParams.theme && isUuid(searchParams.theme) ? searchParams.theme : undefined} />
       ) : tab === "ask" ? (
         <AskPanel
           formId={form.id}
@@ -103,7 +108,7 @@ export default async function FormPage({
           history={(await listAsks(user.id, form.id)).map((h) => ({ ...h, createdAt: h.createdAt.toISOString() }))}
         />
       ) : (
-        <InsightsPanel formId={form.id} insights={form.insights} total={total} />
+        <InsightsPanel formId={form.id} insights={form.insights} report={await getThemeReport(form.id)} />
       )}
 
       <div className="mt-16 border-t pt-6">
@@ -230,11 +235,15 @@ function FieldSummary({ field, agg }: { field: Field; agg: FieldAggregate }) {
   }
 }
 
-async function ResponsesList({ fields, formId, ownerId, page, q }: { fields: Field[]; formId: string; ownerId: string; page: number; q: string }) {
-  const result = await listResponsesPage(ownerId, formId, { page, q });
+async function ResponsesList({ fields, formId, ownerId, page, q, themeId }: { fields: Field[]; formId: string; ownerId: string; page: number; q: string; themeId?: string }) {
+  // A theme that has since been replaced is ignored.
+  const theme = themeId ? await getThemeTitle(formId, themeId) : null;
+  const activeTheme = theme ? themeId : undefined;
+  const result = await listResponsesPage(ownerId, formId, { page, q, themeId: activeTheme });
   const href = (p: number) => {
     const params = new URLSearchParams({ tab: "responses" });
     if (q) params.set("q", q);
+    if (activeTheme) params.set("theme", activeTheme);
     if (p > 1) params.set("page", String(p));
     return `/app/forms/${formId}?${params}`;
   };
@@ -245,6 +254,7 @@ async function ResponsesList({ fields, formId, ownerId, page, q }: { fields: Fie
     <div className="mt-6">
       <form action={`/app/forms/${formId}`} className="flex gap-2" role="search">
         <input type="hidden" name="tab" value="responses" />
+        {activeTheme && <input type="hidden" name="theme" value={activeTheme} />}
         <label htmlFor="q" className="sr-only">
           Search responses
         </label>
@@ -260,16 +270,29 @@ async function ResponsesList({ fields, formId, ownerId, page, q }: { fields: Fie
         </Button>
         {q && (
           <Button asChild variant="ghost">
-            <Link href={`/app/forms/${formId}?tab=responses`}>Clear</Link>
+            <Link href={`/app/forms/${formId}?tab=responses${activeTheme ? `&theme=${activeTheme}` : ""}`}>Clear</Link>
           </Button>
         )}
       </form>
+
+      {theme && (
+        <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+          <span>
+            Theme: <span className="font-semibold">{theme}</span>
+          </span>
+          <Link href={`/app/forms/${formId}?tab=responses${q ? `&q=${encodeURIComponent(q)}` : ""}`} className="rounded-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
+            Show all responses
+          </Link>
+        </p>
+      )}
 
       <p className="mt-4 text-sm text-muted-foreground">
         {result.total === 0
           ? q
             ? `No responses match “${q}”.`
-            : "No responses yet."
+            : theme
+              ? "No responses on this theme."
+              : "No responses yet."
           : `Showing ${from.toLocaleString()}–${to.toLocaleString()} of ${result.total.toLocaleString()}${q ? ` matching “${q}”` : ""}`}
       </p>
 
@@ -407,6 +430,17 @@ function ResponseItem({ fields, response }: { fields: Field[]; response: Respons
               </div>
             );
           })}
+        {answeredFollowUps(response.followUps).map((f) => (
+          <div key={f.question} className="border-l-2 pl-4">
+            <dt className="flex items-start gap-1.5 text-sm text-muted-foreground">
+              <Sparkles className="mt-0.5 size-3.5 shrink-0" aria-label="AI follow-up" />
+              {f.question}
+            </dt>
+            <dd className="mt-0.5 max-w-[68ch]">
+              <p className="voice whitespace-pre-line">{f.answer}</p>
+            </dd>
+          </div>
+        ))}
       </dl>
     </li>
   );

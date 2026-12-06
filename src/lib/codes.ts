@@ -2,6 +2,7 @@ import "server-only";
 import { createHmac, randomInt, timingSafeEqual } from "crypto";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
+import { rateLimit } from "@/lib/rate-limit";
 import { codeEmail, sendEmail } from "@/lib/email";
 
 const { emailCodes } = schema;
@@ -29,6 +30,9 @@ export async function issueCode(email: string, purpose: CodePurpose): Promise<{ 
     const wait = RESEND_COOLDOWN_MS - (Date.now() - existing.createdAt.getTime());
     if (wait > 0) return { retryAfter: Math.ceil(wait / 1000) };
   }
+
+  const blocked = await rateLimit([["sendCodeEmail", `${purpose}:${email}`]]);
+  if (blocked) return { retryAfter: blocked.retryAfter };
 
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   const values = { email, purpose, codeHash: hash(email, purpose, code), attempts: 0, expiresAt: new Date(Date.now() + TTL_MS), createdAt: new Date() };

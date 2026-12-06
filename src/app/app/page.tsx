@@ -219,7 +219,8 @@ function LatestInsight({ insight, firstForm }: { insight: Dashboard["insight"]; 
           {top.map((t) => (
             <li key={t.title} className="flex items-center justify-between gap-3 text-sm">
               <span className="truncate">{t.title}</span>
-              <span className="shrink-0 text-xs text-muted-foreground">~{t.share}%</span>
+              <span className="shrink-0 text-xs text-muted-foreground">{t.count === undefined && "~"}
+                {t.share}%</span>
             </li>
           ))}
         </ul>

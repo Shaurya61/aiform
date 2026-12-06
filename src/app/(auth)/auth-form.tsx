@@ -92,6 +92,9 @@ export function AuthForm({ mode, providers }: { mode: "login" | "signup"; provid
         body: JSON.stringify({ email: data.email, purpose: "verify_email" }),
       });
       setVerifying({ email: data.email.trim().toLowerCase(), password: data.password });
+    } else if (failure?.startsWith("RATE_LIMITED:")) {
+      const minutes = Math.max(1, Math.ceil(Number(failure.split(":")[1]) / 60) || 1);
+      setError(`Too many login attempts. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`);
     } else if (failure) {
       setError("That email and password don’t match an account.");
     }

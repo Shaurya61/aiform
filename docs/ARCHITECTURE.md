@@ -61,7 +61,7 @@ src/
 │   ├── validators.ts                 Zod schemas (auth, form input)
 │   ├── plans.ts, site.ts, utils.ts   Plan limits, brand name/URL, helpers
 ├── middleware.ts                     Redirects signed-out users away from /app (not the security boundary)
-drizzle/                              SQL migrations (0000–0006) + snapshots
+drizzle/                              SQL migrations (0000–0008) + snapshots
 ```
 
 ## 3. Data model (Postgres)
@@ -71,10 +71,13 @@ drizzle/                              SQL migrations (0000–0006) + snapshots
 | `users` | email (unique), name, image, password_hash (null for social-only), email_verified_at | |
 | `forms` | owner_id → users, slug (unique), title, description, published, theme jsonb, settings jsonb, insights jsonb | theme/settings parsed through zod on read so missing keys get defaults |
 | `questions` | form_id → forms, type (text), label, description, settings jsonb, required, position | "fields" in code; settings shape depends on type (see field registry) |
-| `responses` | form_id → forms, content (flattened text), search tsvector (generated), embedding vector(768), embed_status | content is what gets embedded and keyword-searched |
+| `responses` | form_id → forms, content (flattened text), search tsvector (generated), embedding vector(768), embed_status, follow_ups jsonb, tagged_at | content is what gets embedded and keyword-searched |
 | `answers` | response_id → responses, question_id → questions, value jsonb | unique (response_id, question_id) |
 | `ask_history` | form_id, user_id, question, result jsonb | saved Ask AI turns |
+| `themes` | form_id, title, detail, position | replaced as a set by "Find new themes" |
+| `response_themes` | (response_id, theme_id), sentiment, quote | every theme number is counted from here |
 | `email_codes` | email, purpose (verify_email/reset_password), code_hash, attempts, expires_at | one live code per email+purpose |
+| `rate_limits` | key (hashed), count, reset_at | fixed-window counters; finished windows are swept occasionally |
 
 Indexes: HNSW on `responses.embedding` (cosine), GIN on `responses.search`, `(form_id, submitted_at)` on responses. All child rows cascade on delete.
 
@@ -96,7 +99,13 @@ Single source of truth for every field type: its settings schema (zod), metadata
 5. Validate: drop citations to non-existent responses; keep a quote only if it appears verbatim in that response (so highlights never lie). Save to `ask_history`.
 
 ### Insights — `src/lib/ai/insights.ts`
-Statistics digest + up to 400 newest responses (≈80k chars) → themes (title, detail, sentiment, share, quotes), summary, suggestions. Quotes verified against responses. Cached in `forms.insights` with the response count, so the UI can say "N new since".
+AI names and sorts; Postgres counts. The Insights tab drives three server actions:
+1. **Start**: if the form has no `themes` (or the owner clicks "Find new themes"), Gemini names up to 8 from a random sample of 400 responses. Otherwise themes are kept, so trends stay comparable.
+2. **Tag** (repeated): responses with `tagged_at IS NULL` are sorted into themes, 3 parallel batches of 25 per call, into `response_themes` (sentiment + verified quote). Resumable: finished batches are saved.
+3. **Finish**: `getThemeReport` counts shares and week-over-week change in SQL; Gemini writes only the summary and next steps, cached in `forms.insights`.
+
+### AI follow-up questions — `src/lib/ai/follow-up.ts`
+Off by default (`settings.followUps`: 0–2). The response is saved **first**; if it has a long-text answer, the submit endpoint returns a signed 1-hour token and the form calls `POST /api/f/[slug]/follow-up`. The server generates and stores each question on `responses.follow_ups`, so clients can't invent one. Any failure, timeout (6 s) or rate limit ends at the normal thank-you screen. An answer is appended to `content` and the response is re-embedded and re-tagged.
 
 ### Create with AI — `src/lib/ai/generate-form.ts`
 Gemini with a JSON schema restricted to the field registry's types and theme preset names → each field validated with `fieldSchema` (invalid ones dropped) → opens in the editor (nothing saved until the user saves).
@@ -106,6 +115,9 @@ Gemini with a JSON schema restricted to the field registry's types and theme pre
 - Forgot password: same code mechanism with `reset_password` purpose.
 - Social (Google, GitHub): enabled by env vars; only provider-verified emails may link/create accounts (GitHub uses the verified primary email from `/user/emails`).
 - Sessions are JWTs; `token.uid` is our user id. `requireUser()` in every server component/action; data functions re-check ownership.
+
+### Rate limits — `src/lib/rate-limit.ts`
+All limits are in `LIMITS`: AI calls (per user and app-wide), public submissions (per IP and per form) and auth (per IP and per email). Counted in Postgres with one atomic upsert; falls back to in-memory counts if that fails. Call `spendAI(userId)` before any new AI request, `tooMany([...])` in API routes.
 
 ### Scale decisions
 - Summaries and dashboard use SQL aggregates, never "load all responses".
@@ -125,12 +137,11 @@ Gemini with a JSON schema restricted to the field registry's types and theme pre
 
 ## 6. Known gaps / tech debt
 
-- **No rate limiting** on public submissions, auth endpoints or AI calls (top priority before launch).
-- **AI cost is unmetered**: no token logging, caching or per-user budgets.
+- **AI cost**: requests are capped (see Rate limits), but there is no token logging or caching.
 - **No automated tests or evals** (testing so far was manual + Playwright scripts).
 - **Not deployed**: `redesign` isn't merged; the old Vercel deployment still serves the previous app.
 - JWT sessions can't be revoked (a password reset doesn't log out other sessions).
-- Insights read at most 400 responses; very large forms need map-reduce/incremental insights.
+- Theme tagging runs while the Insights tab is open (it resumes on the next Update); a background worker would remove that.
 - Embedding happens in the request path; no background worker/queue yet.
 - Brand name is still provisional (current: "Sayso"; "TellOwl" was a candidate with free .com/.app). Name lives in `src/lib/site.ts`.
 - `email_codes` rows are never cleaned up (tiny table; add a periodic delete of expired rows eventually).

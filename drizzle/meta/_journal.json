@@ -50,6 +50,20 @@
       "when": 1792788658020,
       "tag": "0006_email_verification",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796581248874,
+      "tag": "0007_rate_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796581779826,
+      "tag": "0008_follow_ups_and_themes",
+      "breakpoints": true
     }
   ]
 }

@@ -7,7 +7,7 @@ const CHAT_MODEL = "gemini-2.5-flash";
 
 export class AIError extends Error {}
 
-async function call<T>(path: string, body: unknown): Promise<T> {
+async function call<T>(path: string, body: unknown, timeoutMs = 50_000): Promise<T> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new AIError("AI isn't configured (GEMINI_API_KEY is missing)");
   const res = await fetch(`${BASE}/${path}`, {
@@ -15,6 +15,10 @@ async function call<T>(path: string, body: unknown): Promise<T> {
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
     body: JSON.stringify(body),
     cache: "no-store",
+    signal: AbortSignal.timeout(timeoutMs),
+  }).catch((error) => {
+    console.error(`Gemini ${path} failed`, error);
+    throw new AIError("Couldn’t reach the AI. Try again.");
   });
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
@@ -58,19 +62,30 @@ export async function generateJSON<T>({
   prompt,
   schema,
   temperature = 0.4,
+  fast = false,
+  timeoutMs,
 }: {
   system: string;
   prompt: string;
   schema: Schema;
   temperature?: number;
+  /** Skip the model's thinking step: quicker and cheaper, for simple tasks. */
+  fast?: boolean;
+  timeoutMs?: number;
 }): Promise<T> {
   const res = await call<{ candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[] }>(
     `${CHAT_MODEL}:generateContent`,
     {
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: { responseMimeType: "application/json", responseSchema: schema, temperature },
+      generationConfig: {
+        responseMimeType: "application/json",
+        responseSchema: schema,
+        temperature,
+        ...(fast && { thinkingConfig: { thinkingBudget: 0 } }),
+      },
     },
+    timeoutMs,
   );
   const text = res.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
   try {

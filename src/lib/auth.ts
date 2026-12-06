@@ -6,6 +6,7 @@ import GithubProvider from "next-auth/providers/github";
 import GoogleProvider from "next-auth/providers/google";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/lib/db";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { loginSchema } from "@/lib/validators";
 
 const env = process.env;
@@ -63,6 +64,14 @@ export const authOptions: AuthOptions = {
       async authorize(credentials) {
         const parsed = loginSchema.safeParse(credentials);
         if (!parsed.success) return null;
+
+        const ip = clientIp();
+        const blocked = await rateLimit([
+          ["loginEmailIp", `${parsed.data.email}:${ip}`],
+          ["loginIp", ip],
+          ["loginEmail", parsed.data.email],
+        ]);
+        if (blocked) throw new Error(`RATE_LIMITED:${blocked.retryAfter}`);
 
         const user = await db.query.users.findFirst({
           where: eq(schema.users.email, parsed.data.email),

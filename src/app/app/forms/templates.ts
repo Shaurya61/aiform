@@ -83,7 +83,7 @@ export const templates: Template[] = [
       f("long_text", "What’s the main reason for your score?"),
       f("multi_choice", "What do you use us for?", { settings: { options: ["Collecting feedback", "Registrations", "Lead capture", "Internal surveys"] } }),
     ],
-    ...design({}, { layout: "focus" }),
+    ...design({}, { layout: "focus", followUps: 1 }),
   },
   {
     id: "job",
@@ -118,6 +118,6 @@ export const templates: Template[] = [
       f("ranking", "Rank what we should improve first", { settings: { options: ["Speed", "Integrations", "Mobile app", "Reporting"] } }),
       f("long_text", "What would you miss most if it went away?"),
     ],
-    ...design({ accent: "#E0552D", background: "#FFF6EF", font: "rounded", radius: "full" }),
+    ...design({ accent: "#E0552D", background: "#FFF6EF", font: "rounded", radius: "full" }, { followUps: 1 }),
   },
 ];
